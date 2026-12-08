@@ -1,0 +1,52 @@
+<!doctype html><meta charset=utf-8><title>Liquid Glass Fidelity · Terminal</title>
+<script src="../assets/webgl2/optics.js"></script><script src="../assets/webgl2/renderer.js"></script>
+<canvas id="out" width="512" height="512"></canvas>
+<script>
+const N=512, make=()=>Object.assign(document.createElement('canvas'),{width:N,height:N});
+const base=make(), local=make(), glass=make(), out=document.getElementById('out');
+const ctx=base.getContext('2d',{alpha:false}), loc=local.getContext('2d',{alpha:false}), dst=out.getContext('2d');
+const renderer=createGlassRenderer(glass), gl=glass.getContext('webgl2');
+function backdrop(){
+ const g=ctx.createLinearGradient(5,33,496,512);
+ g.addColorStop(0,'#101a2e');g.addColorStop(.55,'#183750');g.addColorStop(1,'#112830');
+ ctx.fillStyle=g;ctx.fillRect(0,0,N,N);
+ const a=ctx.createRadialGradient(75,52,0,75,52,350);
+ a.addColorStop(0,'rgba(107,164,212,.62)');a.addColorStop(1,'rgba(107,164,212,0)');
+ ctx.fillStyle=a;ctx.fillRect(0,0,N,N);
+ const b=ctx.createRadialGradient(365,324,0,365,324,225);
+ b.addColorStop(0,'rgba(39,144,138,.42)');b.addColorStop(1,'rgba(39,144,138,0)');
+ ctx.fillStyle=b;ctx.fillRect(0,0,N,N);
+}
+backdrop();
+const sx=1.11, cx=157;
+function frame(p=0,strength=1.05){
+ const k=p*p*(3-2*p), cy=219;
+ const move=y=>57-0.93*(Math.sqrt((y-cy)**2+11**2)-11)+k*13*Math.exp(-((y-cy)**2)/2800);
+ const opts={variant:'regular',strength,tint:'#ddf9ff',increasedContrast:true};
+ for(let y=0;y<N;y++){
+  const x=cx+move(y+.5)-sx*cx;
+  loc.fillStyle='#182a3a';loc.fillRect(0,y,N,1);
+  loc.drawImage(base,0,y,N,1,-x/sx,y,N/sx,1);
+ }
+ dst.clearRect(0,0,N,N);dst.save();dst.beginPath();dst.roundRect(17,17,478,478,108);dst.clip();
+ dst.drawImage(base,0,0);
+ renderer.setBackdrop(local);
+ renderer.draw([{x:cx-32,y:119,width:64,height:201,radius:32,press:.24+.32*k,lightOffset:-24}],opts);
+ for(let y=0;y<N;y++){
+  const x=cx+move(y+.5)-sx*cx;dst.drawImage(glass,0,y,N,1,x,y,N*sx,1);
+ }
+ renderer.setBackdrop(base);
+ renderer.draw([{x:253,y:280,width:119+15*k,height:52,radius:26,press:.26+.30*k,lightOffset:-24}],opts);
+ dst.drawImage(glass,0,0);dst.restore();
+ if(gl.getError())throw Error('WebGL render failed');
+ return out.toDataURL('image/png');
+}
+frame(.44);
+</script>
+<style>body{background:#101724;color:#eee;text-align:center;font:16px system-ui}canvas{display:block;margin:16px auto;width:min(512px,90vw);height:auto}label{margin:8px}</style>
+<label>形变 <input type="range" id="motion" value=".44" min="0" max="1" step=".01"></label><label><input type="checkbox" id="lens" checked> 折射</label>
+<script>
+const m=document.getElementById('motion'),l=document.getElementById('lens');
+const update=()=>frame(m.valueAsNumber,l.checked?1.05:0);
+m.addEventListener('input',update);l.addEventListener('change',update);
+</script>

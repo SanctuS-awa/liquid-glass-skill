@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>分段选择 · Liquid Glass</title>
+  <link rel="stylesheet" href="segmented.css">
+  <script defer src="shared-preferences.js"></script>
+  <script defer src="optics.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="segmented.js"></script>
+</head>
+<body>
+  <main>
+    <a class="back" href="index.html" data-glass-link>‹ 材质对照</a>
+    <h1>分段选择</h1>
+    <section class="sheet" aria-label="色组预览">
+      <canvas id="art" aria-hidden="true"></canvas>
+      <div class="plate-title"><span>色彩样本</span><h2 id="title">海盐</h2></div>
+      <fieldset class="choices" id="choices">
+        <legend>选择色组</legend>
+        <label><input type="radio" name="palette" value="sea" checked><span>海盐<i></i></span></label>
+        <label><input type="radio" name="palette" value="sand"><span>沙丘<i></i></span></label>
+        <label><input type="radio" name="palette" value="clay"><span>赤陶<i></i></span></label>
+        <label><input type="radio" name="palette" value="night"><span>夜幕<i></i></span></label>
+      </fieldset>
+      <canvas id="lens" aria-hidden="true"></canvas>
+    </section>
+    <ul id="swatches" aria-label="当前色组"></ul>
+    <p>按住并拖动透镜，松手选择色组。也可以使用方向键切换。</p>
+  </main>
+</body>
+</html>

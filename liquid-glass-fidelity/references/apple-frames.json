@@ -1,0 +1,419 @@
+{
+  "reference": "https://developer.apple.com/videos/play/wwdc2025/219/",
+  "build": "accepted Web v8",
+  "viewport": [
+    960,
+    540
+  ],
+  "devicePixelRatio": 1,
+  "captures": [
+    {
+      "id": "flower-menu",
+      "seconds": 436.236,
+      "logicalSource": [
+        768,
+        432
+      ],
+      "shape": {
+        "x": 259,
+        "y": 29,
+        "width": 250,
+        "height": 357,
+        "radius": 38
+      },
+      "stageFromLogical": [
+        1.25,
+        0,
+        0,
+        1.25,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        301,
+        13,
+        358,
+        492
+      ],
+      "rgbMAE": {
+        "interior": 16.289,
+        "rim": 10.9842,
+        "outer": 11.7079
+      }
+    },
+    {
+      "id": "pressed-slider",
+      "seconds": 267.3,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 266,
+        "y": 141,
+        "width": 397,
+        "height": 256,
+        "radius": 126
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        248,
+        123,
+        433,
+        292
+      ],
+      "rgbMAE": {
+        "interior": 8.7216,
+        "rim": 12.2682,
+        "outer": 6.5793
+      }
+    },
+    {
+      "id": "green-switch",
+      "seconds": 250.6,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 335,
+        "y": 140,
+        "width": 400,
+        "height": 261,
+        "radius": 130
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        317,
+        122,
+        436,
+        297
+      ],
+      "rgbMAE": {
+        "interior": 8.8647,
+        "rim": 22.9912,
+        "outer": 5.8142
+      }
+    },
+    {
+      "id": "dune-play",
+      "seconds": 177.5,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 360,
+        "y": 154,
+        "width": 236,
+        "height": 235,
+        "radius": 117.5
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        342,
+        136,
+        272,
+        271
+      ],
+      "rgbMAE": {
+        "interior": 6.6677,
+        "rim": 13.0139,
+        "outer": 3.23
+      }
+    },
+    {
+      "id": "adaptive",
+      "seconds": 938,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 294,
+        "y": 47.5,
+        "width": 371.5,
+        "height": 446,
+        "radius": 54.5
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        276,
+        29,
+        408,
+        483
+      ],
+      "rgbMAE": {
+        "interior": 4.3932,
+        "rim": 5.7308,
+        "outer": 1.7741
+      }
+    },
+    {
+      "id": "dunes",
+      "seconds": 167.5,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 243,
+        "y": 194,
+        "width": 470,
+        "height": 164,
+        "radius": 82
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        225,
+        176,
+        506,
+        200
+      ],
+      "rgbMAE": {
+        "interior": 13.158,
+        "rim": 21.9858,
+        "outer": 1.4815
+      }
+    },
+    {
+      "id": "flower-closed",
+      "seconds": 434.801,
+      "logicalSource": [
+        768,
+        432
+      ],
+      "shape": {
+        "x": 259,
+        "y": 335,
+        "width": 161,
+        "height": 50,
+        "radius": 25
+      },
+      "stageFromLogical": [
+        1.25,
+        0,
+        0,
+        1.25,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        301,
+        396,
+        247,
+        108
+      ],
+      "rgbMAE": {
+        "interior": 25.1091,
+        "rim": 15.7254,
+        "outer": 2.6437
+      }
+    },
+    {
+      "id": "slider-wide",
+      "seconds": 271.54,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 486.5,
+        "y": 234.5,
+        "width": 124.5,
+        "height": 85,
+        "radius": 42
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        468,
+        216,
+        161,
+        122
+      ],
+      "rgbMAE": {
+        "interior": 8.888,
+        "rim": 10.6504,
+        "outer": 3.0258
+      }
+    },
+    {
+      "id": "adaptive-late",
+      "seconds": 939.25,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 294,
+        "y": 47.5,
+        "width": 371.5,
+        "height": 446,
+        "radius": 54.5
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        276,
+        29,
+        408,
+        483
+      ],
+      "rgbMAE": {
+        "interior": 2.7785,
+        "rim": 5.3794,
+        "outer": 3.3657
+      }
+    },
+    {
+      "id": "dunes-late",
+      "seconds": 167.75,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 243,
+        "y": 194,
+        "width": 470,
+        "height": 164,
+        "radius": 82
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        225,
+        176,
+        506,
+        200
+      ],
+      "rgbMAE": {
+        "interior": 13.2351,
+        "rim": 17.2726,
+        "outer": 1.4224
+      }
+    },
+    {
+      "id": "adaptive-early",
+      "seconds": 937.5,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 294,
+        "y": 47.5,
+        "width": 371.5,
+        "height": 446,
+        "radius": 54.5
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        276,
+        29,
+        408,
+        483
+      ],
+      "rgbMAE": {
+        "interior": 3.041,
+        "rim": 5.3738,
+        "outer": 0.6793
+      }
+    },
+    {
+      "id": "dunes-early",
+      "seconds": 167.25,
+      "logicalSource": [
+        960,
+        540
+      ],
+      "shape": {
+        "x": 243,
+        "y": 194,
+        "width": 470,
+        "height": 164,
+        "radius": 82
+      },
+      "stageFromLogical": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "cropOnStage": [
+        225,
+        176,
+        506,
+        200
+      ],
+      "rgbMAE": {
+        "interior": 11.2733,
+        "rim": 18.6323,
+        "outer": 1.8045
+      }
+    }
+  ]
+}

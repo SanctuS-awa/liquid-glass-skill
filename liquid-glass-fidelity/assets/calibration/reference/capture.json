@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "viewportPx": [
+    940,
+    800
+  ],
+  "stagePx": [
+    900,
+    380
+  ],
+  "browser": "Chrome/158.0.8127.108",
+  "softwareRequested": false,
+  "backend": "WebGL 2",
+  "capture": "headless Chromium compositor PNG",
+  "settings": {
+    "variant": "regular",
+    "tint": "",
+    "strength": 1,
+    "pressure": 0,
+    "offset": 0,
+    "expand": 0
+  },
+  "context": {
+    "clip": {
+      "x": 20,
+      "y": 120.578125,
+      "width": 900,
+      "height": 380,
+      "scale": 1
+    },
+    "dpr": 1,
+    "backing": [
+      900,
+      380
+    ],
+    "renderer": "ANGLE (Intel, Intel(R) Graphics (0x0000B0A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "reducedTransparency": false,
+    "increasedContrast": false
+  },
+  "sourceSHA256": {
+    "glass-motion.js": "8eee80191ea83ac8a21f501fbc2d9ab939d4db2deadd91919336fc42eb9a5033",
+    "index.html": "d1202c99c090ad5dadf8736088004404a629bccf96501c52bee078179fc4c0bd",
+    "optics.js": "1eed1748962e39a2997b7e516d6166549d5f182156d45e4b1fdc69346534bdfe",
+    "rail-scene.js": "eb07c4bad219f1b7660fc3bf63321e4aec2c4e5bee72cb476101923ae6b070cf",
+    "renderer.js": "d1facb37d34c212de52732141558d73bd4922d88f1093b76f0735733688f60a4",
+    "scene.js": "5de0dda3ffee553826f19614391edbda33bece7a36019bfd00dbe6590229dd62",
+    "segmented.js": "df676458da70b379c175843e858c9a74c1315176f20b4097bc3f4a09c9e0c398",
+    "shared-preferences.js": "58262c329085d1fcd970b32fe9e4e90c590285ff881ecb5a7b49e9726a2178b2",
+    "slider.js": "5913e0d65850a06af436adbb909cbd41b75fb2c47775632d2e65c8efbd7ed90c"
+  },
+  "frameSHA256": {
+    "bands-clean.png": "b2d32861566e62afcf76c9a7feaf77f15450541b3127b473ff71a155ea8c730d",
+    "bands-glass.png": "373b8d6dc11684a87ec0a9f6520411f4176dd6fa01512236589e2d40ded85b93",
+    "rail-clean.png": "5b8083838b6166e7857f7dd7d7f30eadfb0a05ba9c96058f3b5544fd218d8337",
+    "rail-glass.png": "a30a53e22bc26c97ae01a9c4ff9ae4f6dc838ee2f95df688b9e41bf17f150499",
+    "split-clean.png": "d1306185b91cc0628718ffc0cdb60f95b08ce1ab64d005f3f98cfb302dc01f05",
+    "split-glass.png": "c4ec1709b4d19557b02d49a3b98fb8a43733a614c3b8694dec52bde3101ae53d"
+  }
+}

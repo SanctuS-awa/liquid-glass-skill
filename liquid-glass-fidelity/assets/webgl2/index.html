@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>液态玻璃 · 无 SVG 对照</title>
+<style>
+  :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #161719; color: #f6f4ed; }
+  * { box-sizing: border-box; }
+  body { max-width: 1040px; margin: auto; padding: clamp(16px, 5vw, 64px) 20px; }
+  h1 { font-size: clamp(23px, 3.8vw, 36px); font-weight: 570; margin: 0 0 20px; }
+  figure { margin: 0; }
+  #stage { position: relative; aspect-ratio: 900/380; overflow: hidden; border-radius: 12px; }
+  canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  figcaption { margin: 10px 0 22px; color: #c1c1c4; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px 25px; align-items: center; }
+  label { display: inline-flex; align-items: center; gap: 8px; }
+  select, input { accent-color: #88b8fa; font: inherit; }
+  select { padding: 4px; }
+  input[type=range] { width: 96px; }
+  #status:empty { display: none; }
+  .example-link { display: inline-block; margin-top: 18px; color: #a9cbf8; }
+</style>
+<main>
+  <h1>液态玻璃材质对照</h1>
+  <figure>
+    <div id="stage" role="img" aria-label="圆、胶囊与圆角面板的同材质对照">
+      <canvas id="backdrop" width="900" height="380" aria-hidden="true"></canvas>
+      <canvas id="glass" aria-hidden="true"></canvas>
+    </div>
+    <figcaption>移动背景，观察同一条色带如何穿过三种轮廓。所有设置同时作用于三个形状。</figcaption>
+  </figure>
+  <div class="controls">
+    <label>背景 <select id="scene"><option value="bands">彩色曲带</option><option value="rail">蓝色轨道</option><option value="split">黑白交界</option></select></label>
+    <label>材质 <select id="variant"><option value="regular">Regular</option><option value="clear">Clear</option></select></label>
+    <label>着色 <select id="tint"><option value="">无</option><option value="#679aff">蓝</option><option value="#ec9274">珊瑚</option></select></label>
+    <label>折射强度 <input id="strength" type="range" min="0" max="2" value="1" step=".05"></label>
+    <label>按压 <input id="pressure" type="range" min="0" max="1" value="0" step=".05"></label>
+    <label>展开 <input id="expand" type="range" min="0" max="1" value="0" step=".02"></label>
+    <label>背景位置 <input id="offset" type="range" min="-1" max="1" value="0" step=".02"></label>
+    <label><input id="visible" type="checkbox" checked>显示玻璃</label>
+  </div>
+  <p role="status" id="status"></p>
+  <a href="segmented.html" class="example-link" data-glass-link>体验分段选择 ›</a>
+  <a href="slider.html" class="example-link" style="margin-inline-start: 20px" data-glass-link>体验亮度滑块 ›</a>
+</main>
+<script src="shared-preferences.js"></script>
+<script src="optics.js"></script>
+<script src="renderer.js"></script>
+<script src="scene.js"></script>
+</html>

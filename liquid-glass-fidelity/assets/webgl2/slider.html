@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>亮度滑块 · Liquid Glass</title>
+  <style>
+    :root { color-scheme: light; font: 15px/1.55 system-ui, sans-serif; background: #fafafb; color: #1d1d21; }
+    * { box-sizing: border-box; }
+    body { max-width: 760px; margin: auto; padding: clamp(20px, 6vw, 72px) 20px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+    a { color: #005dbb; }
+    h1 { margin: .65em 0 .5em; font-size: clamp(24px, 4.5vw, 37px); font-weight: 620; }
+    .label { display: flex; justify-content: space-between; margin: 0 2px 8px; font-weight: 600; }
+    output { color: #424247; font-variant-numeric: tabular-nums; }
+    #stage { --rail-background: #ececee; --rail-track: #c6c5c9; --rail-fill: #3291ff; --edge: clamp(54px, 8vw, 68px); position: relative; height: clamp(128px, 20vw, 164px); overflow: hidden; border-radius: 18px; background: var(--rail-background); }
+    #stage canvas, #thumb, #focus { position: absolute; pointer-events: none; }
+    #stage canvas { display: none; inset: 0; width: 100%; height: 100%; }
+    #stage[data-enhanced] canvas { display: block; }
+    #glass { opacity: 0; }
+    #thumb, #focus { display: none; transform: translate(-50%, -50%); }
+    #stage[data-enhanced] #thumb { display: block; background: var(--rest-color, white); }
+    #focus { outline: 2px solid #0056ab; outline-offset: 2px; }
+    #stage[data-enhanced]:not([data-pointer]) #brightness:focus-visible ~ #focus { display: block; }
+    #brightness { position: absolute; z-index: 1; left: var(--edge); top: 50%; width: calc(100% - var(--edge) - var(--edge)); height: 44px; margin: 0; transform: translateY(-50%); touch-action: pan-y pinch-zoom; accent-color: var(--rail-fill); cursor: pointer; }
+    #stage[data-enhanced] #brightness { left: calc(var(--edge) - var(--rest-width) / 2); width: calc(100% - var(--edge) - var(--edge) + var(--rest-width)); appearance: none; background: transparent; opacity: 0; outline: 0; -webkit-tap-highlight-color: transparent; }
+    #stage[data-enhanced] #brightness::-webkit-slider-thumb { appearance: none; width: var(--rest-width); height: var(--rest-height); }
+    #stage[data-enhanced] #brightness::-moz-range-thumb { width: var(--rest-width); height: var(--rest-height); border: 0; }
+    p { margin: 10px 2px 0; color: #55555c; }
+    #status:empty { display: none; }
+    details { margin-top: 24px; }
+    summary { width: max-content; cursor: pointer; font-weight: 600; }
+    #material { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-top: 14px; }
+    #material label { display: flex; align-items: center; gap: 8px; }
+    select, input { font: inherit; }
+    @media (forced-colors: active) { #stage[data-enhanced] #thumb { forced-color-adjust: none; background: ButtonFace; border: 1px solid ButtonText; } #focus { outline-color: Highlight; } }
+  </style>
+  <script defer src="shared-preferences.js"></script>
+  <script defer src="optics.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="glass-motion.js"></script>
+  <script defer src="rail-scene.js"></script>
+  <script defer src="slider.js"></script>
+</head>
+<body>
+  <main>
+    <nav aria-label="液态玻璃示例">
+      <a href="index.html" data-glass-link>‹ 材质对照</a>
+      <a href="segmented.html" data-glass-link>分段选择 ›</a>
+    </nav>
+    <h1>亮度滑块</h1>
+    <div class="label"><label for="brightness">亮度</label><output id="reading" for="brightness" aria-hidden="true">40</output></div>
+    <div id="stage">
+      <canvas id="backdrop" aria-hidden="true"></canvas>
+      <canvas id="glass" aria-hidden="true"></canvas>
+      <input id="brightness" type="range" min="0" max="100" step="1" value="40">
+      <div id="thumb" aria-hidden="true"></div>
+      <div id="focus" aria-hidden="true"></div>
+    </div>
+    <p>按住拇指观察轨道折射，拖动后松手。也可用方向键调整亮度。</p>
+    <p id="status" role="status"></p>
+    <details>
+      <summary>全局材质设置</summary>
+      <div id="material">
+        <label>材质 <select id="variant"><option value="regular">Regular</option><option value="clear">Clear</option></select></label>
+        <label>着色 <select id="tint"><option value="">无</option><option value="#679aff">蓝</option><option value="#ec9274">珊瑚</option></select></label>
+        <label>折射强度 <input id="strength" type="range" min="0" max="2" step=".05" value="1"></label>
+        <label><input id="interactive" type="checkbox" checked>启用材质交互</label>
+      </div>
+    </details>
+  </main>
+</body>
+</html>

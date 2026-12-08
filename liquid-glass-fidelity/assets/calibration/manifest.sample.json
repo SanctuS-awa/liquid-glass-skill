@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "metadata": {
+    "source": "Bundled offline WebGL 2 calibration fixture",
+    "viewportPx": [940, 800],
+    "stagePx": [900, 380],
+    "dpr": 1,
+    "colorSpace": "sRGB",
+    "variant": "regular",
+    "tint": "",
+    "strength": 1,
+    "pressure": 0,
+    "offset": 0,
+    "expand": 0
+  },
+  "defaults": {"anchorMaxP95": 8, "ssimWindowPx": 7},
+  "cases": [
+    {
+      "id": "bands-circle",
+      "reference": "reference/bands-glass.png",
+      "candidate": "captures/bands-glass.png",
+      "rect": [71, 117, 146, 146, 73],
+      "masks": {"anchor": "masks/bands-anchor.png"}
+    },
+    {
+      "id": "bands-capsule",
+      "reference": "reference/bands-glass.png",
+      "candidate": "captures/bands-glass.png",
+      "rect": [290, 125, 262, 130, 65],
+      "masks": {"anchor": "masks/bands-anchor.png"}
+    },
+    {
+      "id": "bands-panel",
+      "reference": "reference/bands-glass.png",
+      "candidate": "captures/bands-glass.png",
+      "rect": [628, 71, 194, 238, 42],
+      "masks": {"anchor": "masks/bands-anchor.png"}
+    },
+    {
+      "id": "rail-circle",
+      "reference": "reference/rail-glass.png",
+      "candidate": "captures/rail-glass.png",
+      "rect": [71, 117, 146, 146, 73],
+      "masks": {"anchor": "masks/rail-anchor.png"}
+    },
+    {
+      "id": "rail-capsule",
+      "reference": "reference/rail-glass.png",
+      "candidate": "captures/rail-glass.png",
+      "rect": [290, 125, 262, 130, 65],
+      "masks": {"anchor": "masks/rail-anchor.png"}
+    },
+    {
+      "id": "rail-panel",
+      "reference": "reference/rail-glass.png",
+      "candidate": "captures/rail-glass.png",
+      "rect": [628, 71, 194, 238, 42],
+      "masks": {"anchor": "masks/rail-anchor.png"}
+    },
+    {
+      "id": "split-circle",
+      "reference": "reference/split-glass.png",
+      "candidate": "captures/split-glass.png",
+      "rect": [71, 117, 146, 146, 73],
+      "masks": {"anchor": "masks/split-anchor.png"}
+    },
+    {
+      "id": "split-capsule",
+      "reference": "reference/split-glass.png",
+      "candidate": "captures/split-glass.png",
+      "rect": [290, 125, 262, 130, 65],
+      "masks": {"anchor": "masks/split-anchor.png"}
+    },
+    {
+      "id": "split-panel",
+      "reference": "reference/split-glass.png",
+      "candidate": "captures/split-glass.png",
+      "rect": [628, 71, 194, 238, 42],
+      "masks": {"anchor": "masks/split-anchor.png"}
+    }
+  ]
+}
