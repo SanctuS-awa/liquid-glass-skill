@@ -76,27 +76,29 @@ Web 示例公开 `GlassMotion.step(state, target, dtSeconds, omega = 16, damping
 | 分段、菜单 | 可从 `ω=22, ζ=1` 的工程起点调试。优先校准落定和轮廓连贯性。没明显收益时省去高光脉冲、弹跳和邻近融合。 |
 | 输入力度 | `touch=1` 与 `mouse/trackpad=0.7` 可作为按压放大幅度及最大拉伸的倍率，速度弹簧独立控制。平台缺少可靠设备细分时，用已知类别或默认倍率。 |
 
-固定默认画质和真实刷新率后，依次调整行程跟随、静置与按压轮廓、拉伸上限、收束时间及用到的高光。初次量测按几何比例与实际逻辑单位记录数值。Web 第三方文档中的 `bounce` 对应 `1 - ζ` 的实现惯例，使用原生 API 时按其公开定义和实测曲线转换。直接触摸反馈较强、触控板较轻是 Apple 的公开设计原则。[Slider 参数](https://liquidglass.onemorethink.dev/docs/slider) · [Switch 参数](https://liquidglass.onemorethink.dev/docs/switch) · [Apple《Motion》](https://developer.apple.com/design/human-interface-guidelines/motion)
+固定默认画质和真实刷新率后，依次验证行程跟随、静置与按压轮廓、拉伸上限、收束时间及触点光。初次量测按几何比例与实际逻辑单位记录数值。Web 第三方文档中的 `bounce` 对应 `1 - ζ` 的实现惯例，使用原生 API 时按其公开定义和实测曲线转换。直接触摸反馈较强、触控板较轻是 Apple 的公开设计原则。[Slider 参数](https://liquidglass.onemorethink.dev/docs/slider) · [Switch 参数](https://liquidglass.onemorethink.dev/docs/switch) · [Apple《Motion》](https://developer.apple.com/design/human-interface-guidelines/motion)
 
 ## 3. 各控件接线
 
 | 控件 | 轮廓、材质和终态 |
 | --- | --- |
-| 滑块 | `x` 从布局的有效端点插值得到拇指中心。轨道和填充断点从同一个 `x` 产生。拖动位置及时反映输入，表单和无障碍语义使用按实际范围、`min` 锚定步进及方向规则接受的值。按下时限幅放大轮廓，同一 `pc` 减少静置的霜化并提高背景透射和近沿信号。自由拖动的拉伸只影响装饰。松手收回，稳定时中心和填充断点都与当前值对齐。 |
-| 开关 | 静置在已提交的布尔端点。拖动用 `preview`，点击切换或有效释放后提交一次。拖动释放按中点选端点，正好平局时保持原值。需要轻甩时，在已经确认的拖动上用新鲜速度的语义方向选择端点。跨轨期间抬起并提高透射。提交后进入收束时，选一条连续的膨胀包络，例如让按压目标随剩余归一化距离从 `1` 平滑过渡到 `0`，松手前后的按压弹簧状态连续。颜色填充随同一呈现位置变化，辅助技术立即得到已提交值。 |
+| 滑块 | `x` 从布局的有效端点插值得到拇指中心。轨道和填充断点从同一个 `x` 产生。拖动位置及时反映输入，表单和无障碍语义使用按实际范围、`min` 锚定步进及方向规则接受的值。按下时限幅放大轮廓。`pc` 驱动形变和静置拇指的显隐，折射与散射由共享曲面和材质推导。自由拖动的拉伸只影响装饰。松手收回，稳定时中心和填充断点都与当前值对齐。 |
+| 开关 | 静置在已提交的布尔端点。拖动用 `preview`，点击切换或有效释放后提交一次。拖动释放按中点选端点，正好平局时保持原值。需要轻甩时，在已经确认的拖动上用新鲜速度的语义方向选择端点。跨轨期间抬起，透镜采样当帧轨道。提交后进入收束时，选一条连续的膨胀包络，例如让按压目标随剩余归一化距离从 `1` 平滑过渡到 `0`，松手前后的按压弹簧状态连续。颜色填充随同一呈现位置变化，辅助技术立即得到已提交值。 |
 | 分段选择 | 用当帧各选项的真实中心、长宽和圆角插值一个透镜。快速点击从当前高亮滑向新目标。若实现长按预览，透镜从实际按下点长出，拖动时跨越选项，释放才更新选择。取消时回到原高亮或最新已确认项。键盘可以直接定位。静置高亮与活动透镜的交接使用同一轮廓，依需要等灯光衰减结束再移交。按当前玻璃遮罩给前景着色，局部折射文字时同源排版并按轮廓剪裁，保持字形与可读性。[Tabs 的行为和交接](https://liquidglass.onemorethink.dev/docs/tabs) |
 | 按钮、菜单与弹出层 | 仅在源和目的属于同一操作、空间关系清楚时共享轮廓。展开前测量最终布局，记录源和目标的中心、尺寸、圆角，含位置对齐及投影余量。在同一个变化量上重建几何并采样当前背景。前景标签按最终布局输出，按需要在内容可放入时揭示，保持焦点与 Escape 的原生行为。中途关闭从当前几何和速度返回，触发器缺失时可以用短淡变或直接关闭。距离较大、方向不一致或来源不明确时，浮层就地出现。SwiftUI 可在 `GlassEffectContainer` 用 `glassEffectID` 与 `matchedGeometry`，超过容器间距的视图可使用 `materialize`。[SwiftUI 原生形变](https://developer.apple.com/documentation/SwiftUI/Applying-Liquid-Glass-to-custom-views) |
+
+真实触点使用舞台坐标，轮廓旋转时由着色器转到局部曲面。按下时建立触点，移动时保持首次按下的时间。触点光展开后停在手指附近，释放或取消时随按压进度收束。没有真实触点时省略位置，避免沿用上次手势。自由轮廓的命中区域和焦点也要保留孔洞。[Web 触点接口](web.md#触点和按压)
 
 ## 4. 同帧渲染、共享设置与休眠
 
 1. 每次需要呈现时消费输入、布局和配置的更新，推进动效并生成只读快照。记录 `frameId / layoutVersion / sourceVersion / settingsVersion`、呈现位置、按压、拉伸、玻璃轮廓、从布局到采样源的矩阵，以及前景遮罩和阴影范围。
 2. 同一快照先绘可见底图和轨道，再把其源纹理交给玻璃绘制。滑块填充、开关颜色、背景滚动、裁切与透镜采样区域都从该快照派生。采样源只包含场景和明确可折射的底层，控件自己的白色静置拇指、高亮底板、玻璃输出和前景留在源纹理之外。位置纯移动时复用纹理，背景内容或裁切结果改变才更新源。若源异步到达，绘制时检查版本与映射。源尚未就绪的帧使用与可见底图匹配的基础材质，或将底图、矩阵和玻璃一同推迟至可原子呈现的时刻。前景最后画，重绘包含旧、新玻璃与投影范围的并集。[合成和采样约定](material.md#从背景到前景)
-3. 应用级设置发布共享快照，包含 `variant / tint / strength / interactive` 与统一的动效档和按压、弹簧、拉伸配置。组件只提供必要的几何端点及输入状态，所有实例及新建实例按当前配置计算。全局 `interactive=false` 直接使用当前语义值或允许的预览，关掉反馈形变和移动高光。控件 `disabled` 控制输入权限。减少动态效果立即停止待收束的弹簧和速度拉伸，尺寸用静置值并用简单的颜色或描边表示按下，位置与预览实时跟随，释放和键盘操作直接到实际终态。减少透明度与增强对比继续独立处理。偏好改变时清掉旧速度和待播放的强调效果，并提交最终快照。[Web 减少动态效果](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion) · [SwiftUI 减少动态效果](https://developer.apple.com/documentation/swiftui/environmentvalues/accessibilityreducemotion) · [Windows UISettings](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings) · [Android ValueAnimator](https://developer.android.com/reference/android/animation/ValueAnimator#areAnimatorsEnabled())
+3. 应用级设置发布共享快照，包含 [全局材质参数](material.md#输入与更新)与统一的动效档和按压、弹簧、拉伸配置。组件只提供必要的几何端点及输入状态，所有实例及新建实例按当前配置计算。全局 `interactive=false` 直接使用当前语义值或允许的预览，关掉反馈形变和移动高光。控件 `disabled` 控制输入权限。减少动态效果立即停止待收束的弹簧和速度拉伸，尺寸用静置值并用简单的颜色或描边表示按下，位置与预览实时跟随，释放和键盘操作直接到实际终态。减少透明度与增强对比继续独立处理。偏好改变时清掉旧速度和待播放的强调效果，并提交最终快照。[Web 减少动态效果](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion) · [SwiftUI 减少动态效果](https://developer.apple.com/documentation/swiftui/environmentvalues/accessibilityreducemotion) · [Windows UISettings](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings) · [Android ValueAnimator](https://developer.android.com/reference/android/animation/ValueAnimator#areAnimatorsEnabled())
 4. 可见并有新输入、布局、配置、底图或未收束的动效时合并安排一帧。按住静止时等速度窗口过期且拉伸归零后也可以休眠。在所有属性收束后提交最后一帧，停止动效帧、背景上传、网格更新和计时器。新底图只唤醒影响的实例。不可见时撤销待绘回调并取消失去捕获的手势。恢复时用最新语义、背景和布局重建可呈现状态，清空手势历史，重置时间戳，画一次正确的当前状态。以恢复时刻为下一次积分起点。[呈现与性能](acceptance.md#4-真实呈现与性能)
 
 ## 5. 可重放验收
 
-合成测试场景使用素底、带帧号的移动黑白斜线和一条有色填充轨道。保留产品入口的完整呈现录屏、逐帧合成图和日志，日志至少含 `eventTime / frameTime / presentedAt`（若可取）、活动指针、状态、语义值、目标、`x / v / p / s`、轮廓和三个版本号。选择一条真实设备轨迹作驱动，以相同输入时间回放，先对画面以外的状态验证，再查真实合成。以下容差是可调验收起点，项目在调参前按设备和输入路径固定自己的判据。[同帧配准和画质验收](acceptance.md)
+合成测试场景使用素底、带帧号的移动黑白斜线和一条有色填充轨道。保留产品入口的完整呈现录屏、逐帧合成图和日志，日志至少含 `eventTime / frameTime / presentedAt`（若可取）、活动指针、状态、语义值、目标、`x / v / p / s`、轮廓和三个版本号。选择一条真实设备轨迹作驱动，以相同输入时间回放，先对画面以外的状态验证，再查真实合成。以下容差是可调验收起点，项目在测试前按设备和输入路径固定自己的判据。[同帧配准和画质验收](acceptance.md)
 
 首次回放可用行程 240、`W0 = 48` 的滑块，主轴单位为逻辑像素。在 `0 ms` 按下 `q=48`，`160–520 ms` 每隔 10 ms 均匀拖到 `q=168`，随后停住。`1000–1100 ms` 每隔 10 ms 反向拖到 `q=72`，`1120 ms` 松开。以鼠标输入或已认领的触摸在各刷新率回放，保留本次有效样点和实际帧时间。在另一遍把同一个释放事件换成取消，分别核对实时滑块与待提交控件的行为。
 

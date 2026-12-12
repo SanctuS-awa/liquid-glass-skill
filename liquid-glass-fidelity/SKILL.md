@@ -1,31 +1,33 @@
 ---
 name: liquid-glass-fidelity
-description: 参照 Apple 公开画面与已认可的 Web 渲染基准，在 Web、Windows、Linux、macOS、iOS 或 Android 实现、移植、调校和验收 Liquid Glass。适用于真实背景折射、多形态控件、滑块和分段选择交互、全局材质设置、背景自适应，以及针对失真、掉帧或软件渲染的排查。
+description: 在 Web、Windows、Linux、macOS、iOS 或 Android 实现与验收 Liquid Glass。适用于本地壁纸、任意闭合轮廓、滑块和分段选择、几何折射、触点响应、无障碍、性能排查及独立盲测。
 ---
 
 # Liquid Glass 跨平台实现与验收
 
-交付一套材质，让圆形播放键、胶囊、滑块和圆角菜单在相同背景、几何和状态下给出相同成像。背景换成沙丘、彩色轨道或黑白分界时，边缘带入的颜色、内部清晰度和投影自然改变。Apple 的公开演示决定要复现哪些可见现象，随包的 Web 着色器给出一份可复查的实现。Apple 没有公布合成层数。[Apple 官方演示](https://developer.apple.com/videos/play/wwdc2025/219/)
+先打开[壁纸与自由轮廓实验页](assets/webgl2/lab.html)。用一张没有参与开发的本地图片，画一个有凹口的轮廓，按住、拖动、旋转。保持玻璃的位置和状态不变，再换一张壁纸。材质画面应随底图改变，法线和折射位移应保持一致。
 
-## 从这里开始
+[Apple 公开演示](https://developer.apple.com/videos/play/wwdc2025/219/)用于了解可观察的行为和检查成品。随包 WebGL 2 实现采用自定的材质与灯光近似，Apple 内部参数未知。整包可放入宿主的 skills 目录，也可使用相对路径直接打开各示例。
 
-支持 Agent Skills 的宿主可将整个 `liquid-glass-fidelity` 文件夹放入自己的 skills 目录。使用其他宿主时，让智能体先读本文件，再按下表打开对应参考；示例和工具均使用包内相对路径。
+## 实现顺序
 
-1. **先确定源画面。** 登记谁绘制背景、对应哪一帧、控件坐标如何映射到背景。把滑轨、图片和明确需要折射的内容画入采样源，操作标签、图标和焦点默认保留在前景。背景没有可采样来源时，选系统材质或简化路径，记录可见差异。
-2. **把职责写入接口。** 应用级设置持有 `variant / tint / strength / interactive`，叠加系统辅助功能偏好。每个实例只提供轮廓、变换、按压进度、光向变化。亮度、色彩、细节密度、投影和前景对比由同一规则响应。几何输入相同就要能交换两个控件的身份而保持材质画面一致。[材质、形状与逐项验收](references/material.md)
-3. **选择平台和交互。** Apple 系统控件优先走系统 Liquid Glass。自绘先让一块玻璃跨越彩带，再共享渲染器画其他轮廓。用原生控件承载值、键盘和无障碍语义，材质读取位置和按压进度。把指针捕获、速度拉伸、反向收束与减少动态效果接入同一呈现时间线。首帧先提供能操作的基础样式，背景或组件变动时安排绘制，稳定后停止。[交互动效规范与回放](references/motion.md)
+1. **确定背景。** 把同帧壁纸、滑轨、地图等需要折射的内容合成到源纹理。登记裁切、缩放和坐标变换。操作标签、焦点和图标默认最后绘制。拿不到有效背景时使用系统材质或明确标注简化效果。
+2. **固定一套光路。** 全部实例共享材质。整块玻璃使用同一条高度方程。由完整轮廓求连续曲面，压力、触点力矩和拱高作用于全域。禁止为边带、内区或触点附近另设折射公式和倍率。顶点统一计算法线、直达光、内部回返光和反射光的取样坐标。片元只负责过滤和合光。常规材质对整个轮廓统一测光，排除孔洞和轮廓外的采样中心。禁止按像素坐标、文件名、场景身份、颜色类别或参考帧指定折射和补光。测光结果禁止反馈至光路。自定义路径的距离场只保存几何。[输入、参数与计算过程](references/material.md)
+3. **接入交互。** 用原生控件承载数值、键盘、焦点和辅助功能语义。按压、拖动、取消、释放和减少动态效果共用同一呈现时间线。玻璃稳定且底图静止后停止绘制。[交互动效与回放](references/motion.md)
+4. **独立检查。** 在看到留出样本之前确定代码、材质值和判据。分别验证静置、无触点长按和偏心长按时的整面位移与成像。单列内部和中央的结果，避免边界强位移掩盖内部失效。分区、截图、色差、边界宽度仅用于验收。禁止据此反推常量、拟合目标像素或对某张图增设分支。发现问题时先复现可解释的几何、采样或交互缺陷，再用新样本验证。旧失败样本留作回归。[盲测与同帧对照](references/acceptance.md)
+5. **测量实际成本。** 记录设备、后端、DPR、刷新率和画质档。分别测拖动、背景更新、多实例、静止与唤醒。GPU 耗时、动画回调和实际屏幕呈现分开报告。
 
-   | 目标 | 实作入口 |
-   | --- | --- |
-   | Web，无 SVG 或已有 SVG 场景 | [WebGL 2、WebGPU、Canvas 2D、SVG 与 CSS](references/web.md) · [蓝色滑块](assets/webgl2/slider.html) · [三轮廓与可移动底图](assets/webgl2/index.html) · [分段选择透镜](assets/webgl2/segmented.html) |
-   | Windows、Linux | [D3D11 与 DirectComposition、Qt Quick 与 Wayland](references/windows-linux.md) |
-   | macOS、iOS、Android | [SwiftUI、AppKit、UIKit 与 Android RuntimeShader](references/apple-android.md) |
+## 实作入口
 
-4. **冻结场景，检查实图。** 先对 Apple 原片锁定姿态、时间与坐标，检查内部、边缘、投影和前景，再移动背景或按压。固定同一组输入，只替换轮廓、背景或全局材质，检查所有实例以及修改设置以后新建的实例。针对新背景或新形状复测，上一个失败样本保留作回归。[同帧比图、动画和通过条件](references/acceptance.md) · [官方比对的 12 个姿态](references/apple-frames.json) · [可离线重跑的九组分区比较](assets/calibration/manifest.sample.json)
-5. **在目标设备读呈现和 GPU。** 记录设备、后端、DPR、刷新率及画质档。静止、连续拖动、滚动背景、展开菜单和多实例分别测。一个帧耗时超标时，先找它花在捕获、传输、着色、同步还是桌面合成，再改变对应开销。每次优化重跑画质检查。[压测与定位](references/acceptance.md)
+| 目标 | 资料与示例 |
+| --- | --- |
+| Web | [壁纸实验页](assets/webgl2/lab.html) · [三轮廓与可移动底图](assets/webgl2/index.html) · [蓝色滑块](assets/webgl2/slider.html) · [分段选择](assets/webgl2/segmented.html) · [接入与降级](references/web.md) |
+| Windows、Linux | [D3D11、DirectComposition、Qt Quick 与 Wayland](references/windows-linux.md) |
+| macOS、iOS、Android | [Apple 系统材质、Metal、Android RuntimeShader 与降级](references/apple-android.md) |
 
-搭建完整 Web 界面时，可查 Bilal Gürşen 的 Liquid Glass UI 如何让语义控件、局部背景和共享绘制协作，以及局部 DOM 重绘的边界。[Web 实作案例与来源](references/web.md#liquid-glass-ui-的-web-实作案例)
+## 交付前检查
 
-## 交付给使用者
-
-附上可运行入口、一组同姿态的官方画面与实际画面、最差形态或时刻，以及该设备的呈现帧间隔和 GPU 测量范围。写清已运行的后端、降级时会丢失的效果和仍未实测的平台。只拿到单张参考图时，可以验静态外观；动效和性能保留独立的验证状态。
+- 在实验页对调壁纸和轮廓，分别查看材质、法线和折射位移。固定同一触点与几何，切换展开倍率，确认改变散射时位移图不变。把折射强度设为零，确认位移消失。柔化宽度只反映散射与成像，检查折射要观察结构位移。
+- 在[三轮廓页](assets/webgl2/index.html)按住面板左上、中央、右下，再拖动和松开。检查内角接缝、局部光、持续按压与复位。另测滑块、分段选择、减少动态效果和关闭交互。运行 `python -B scripts/check_press.py`，详见[按压回归](references/acceptance.md#按压回归)。
+- 将[官方演示的 12 个历史姿态](references/apple-frames.json)、[九组历史自制样本](assets/calibration/manifest.sample.json)和本次盲测分别记录。有同姿态原片时附对照图。缺少对应手势的原片时，只报告实际观测。
+- 分别报告宿主之间是否一致、换图后光路是否不变、实际观感与原片有何差异。交付可运行入口、材质设置、最差形态或时刻、测量条件及未测范围。说明平台差异和降级时丢失的效果。

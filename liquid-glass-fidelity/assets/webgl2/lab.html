@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' data: blob: file:; connect-src 'none'; base-uri 'none'; object-src 'none'">
+  <title>Liquid Glass · 自由测试</title>
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+  <svg class="icons" aria-hidden="true"><defs>
+    <path id="i-back" d="m15 5-7 7 7 7"/>
+    <path id="i-image" d="M5 3.5h14Q21 3.5 21 6v12q0 2.5-2 2.5H5q-2 0-2-2.5V6q0-2.5 2-2.5ZM3 17l5-5 4.5 4.5L16 13l5 5M14 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/>
+    <path id="i-export" d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/>
+    <path id="i-shuffle" d="M3 6h2c7 0 6 12 13 12h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m4-5q2-3 4-3h3m-3-3 3 3-3 3"/>
+    <path id="i-reset" d="M4 4v6h6M4 10a8.3 8.3 0 1 1 1.2 7"/>
+    <path id="i-draw" d="m4 16 12-12a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1ZM14 6l4 4"/>
+    <path id="i-path" d="m7 6-6 6 6 6m10-12 6 6-6 6M14 4l-4 16"/>
+    <path id="i-full" d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6"/>
+    <path id="i-eye" d="M2 12Q12-4 22 12 12 28 2 12Zm6.5 0a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0"/>
+    <path id="i-pin" d="M9 3h10v2l-2 2v5l3 3v2H4v-2l4-3V7L6 5V3h3m3 14v5"/>
+    <path id="i-home" d="M12 2v5m0 10v5M2 12h5m10 0h5M4.5 12a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0"/>
+    <path id="i-zoom" d="M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M15 15l6 6"/>
+    <path id="i-glass" d="M4 9a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Zm3 0q0-2 2-2"/>
+    <path id="i-normal" d="m3 17 9 5 9-5-9-5Zm9-2V2m-4 4 4-4 4 4"/>
+    <path id="i-ray" d="m4 2 8 10 3 10M2 12h20m-11 7 4 3 2-4"/>
+  </defs></svg>
+  <header>
+    <div class="brand"><a class="icon" id="back" href="index.html" aria-label="返回三轮廓页" title="返回三轮廓页"><svg><use href="#i-back"/></svg></a><h1>Liquid Glass</h1><span>自由测试</span></div>
+    <nav id="views" class="switch" aria-label="显示内容">
+      <button data-view="glass" aria-pressed="true"><svg><use href="#i-glass"/></svg>玻璃</button>
+      <button data-view="normals" aria-pressed="false"><svg><use href="#i-normal"/></svg>法线</button>
+      <button data-view="rays" aria-pressed="false"><svg><use href="#i-ray"/></svg>折射位移</button>
+    </nav>
+    <div class="actions">
+      <button id="export" class="icon" title="保存当前画面为 PNG" aria-label="保存当前画面为 PNG"><svg><use href="#i-export"/></svg></button>
+      <button id="import" class="primary"><svg><use href="#i-image"/></svg>导入壁纸</button>
+      <input id="file" type="file" accept="image/*" hidden>
+    </div>
+  </header>
+
+  <main>
+    <div class="workspace">
+      <section id="stage" tabindex="0" aria-label="玻璃画布。方向键移动玻璃，按住 Q 只关闭折射，按住 B 隐藏玻璃，F 键切换全屏。">
+        <canvas id="backdrop"></canvas><canvas id="glass"></canvas><canvas id="ink"></canvas>
+        <div id="hint" hidden></div><p id="warning" hidden role="alert"></p>
+        <div id="touchbar" class="bar">
+          <button id="pin" aria-pressed="false" aria-label="保持按压" title="保持按压 (P)"><svg><use href="#i-pin"/></svg><span>保持按压</span></button>
+          <button id="center" aria-label="居中玻璃" title="居中玻璃"><svg><use href="#i-home"/></svg></button>
+        </div>
+        <div class="bar" id="previewTools">
+          <button id="noRefraction" aria-pressed="false" title="只关闭折射，保留玻璃与光照。也可按住 Q 键">关闭折射</button>
+          <button id="eye" aria-pressed="false" title="查看原壁纸，也可按住 B 键" aria-label="查看原壁纸"><svg><use href="#i-eye"/></svg></button>
+          <button id="full" aria-pressed="false" title="切换全屏 (F)" aria-label="切换全屏"><svg><use href="#i-full"/></svg></button>
+        </div>
+      </section>
+      <div id="wallRow">
+        <div class="group"><h2>壁纸</h2><button id="shuffle" class="icon" title="随机生成新壁纸" aria-label="随机生成新壁纸"><svg><use href="#i-shuffle"/></svg></button></div>
+        <div id="walls" aria-label="更换壁纸"></div>
+        <div class="zoom">
+          <svg><use href="#i-zoom"/></svg><input id="zoom" type="range" min="100" max="400" value="100" aria-label="缩放壁纸"><button id="zoomReset" title="还原壁纸缩放和位置">100%</button>
+        </div>
+      </div>
+      <footer><span id="help">按住 Q 只关闭折射，按住 B 查看底图。可拖入或粘贴壁纸。</span><a id="proof" href="../../references/acceptance.md" target="_blank" rel="noopener">盲测方法 ↗</a></footer>
+    </div>
+
+    <aside>
+      <section>
+        <div class="row"><h2>轮廓</h2><div class="group">
+          <button id="randomShape" class="icon" title="生成不规则轮廓" aria-label="生成不规则轮廓"><svg><use href="#i-shuffle"/></svg></button>
+          <button id="reset" class="icon" title="还原玻璃，保留壁纸 (R)" aria-label="还原玻璃，保留壁纸"><svg><use href="#i-reset"/></svg></button>
+        </div></div>
+        <div id="shapes"></div>
+        <div class="pair">
+          <button id="draw" aria-pressed="false"><svg><use href="#i-draw"/></svg>手绘</button>
+          <button id="path"><svg><use href="#i-path"/></svg>SVG 路径</button>
+        </div>
+        <div id="geometry"></div>
+      </section>
+      <section>
+        <div class="row"><h2>材质</h2><div id="variants" class="switch">
+          <button data-variant="regular">常规</button><button data-variant="clear">清透</button>
+        </div></div>
+        <div id="optical"></div>
+        <details><summary>更多设置</summary><div id="extra"></div>
+          <label class="row">启用交互<input type="checkbox" id="interactive" checked></label>
+        </details>
+        <a class="code" id="source" href="optics.js" target="_blank" rel="noopener"><svg><use href="#i-path"/></svg>查看共用光学源码 ↗</a>
+      </section>
+      <section id="audit">
+        <div class="row"><h2>换图核验</h2><button id="capture">记录基准</button></div>
+        <p id="guide">记录后只换壁纸，再核对法线和折射位移是否改变。</p>
+        <div id="digests" hidden></div>
+        <button id="clearAudit" hidden>清除记录</button>
+      </section>
+    </aside>
+  </main>
+  <dialog id="editor">
+    <form id="pathForm">
+      <h2>自定义轮廓</h2>
+      <p>粘贴 SVG 路径的 d 值。支持曲线、凹面与多段镂空。闭合区域按奇偶规则填充。</p>
+      <textarea id="pathData" aria-label="SVG 路径数据" spellcheck="false" required></textarea>
+      <label class="fit"><input type="checkbox" id="fitPath" checked>自动适配尺寸，取消后使用 1000 × 1000 坐标</label>
+      <div id="error" role="alert"></div>
+      <div class="row"><button type="button" id="sample">镂空示例</button><div class="group">
+        <button type="button" id="cancel">取消</button><button type="submit" class="primary">应用轮廓</button>
+      </div></div>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script src="contour.js"></script>
+  <script src="optics.js"></script>
+  <script src="renderer.js"></script>
+  <script src="contact.js"></script>
+  <script src="glass-motion.js"></script>
+  <script src="wallpapers.js"></script>
+  <script src="svg-fit.js"></script>
+  <script src="verify.js"></script>
+  <script src="lab.js"></script>
+</body>
+</html>

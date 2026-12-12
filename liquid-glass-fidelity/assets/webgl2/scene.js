@@ -3,6 +3,8 @@
   const get = id => document.getElementById(id);
   const backdrop = get("backdrop"), canvas = get("glass");
   const ctx = backdrop.getContext("2d", { alpha: false });
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const forced = matchMedia("(forced-colors: active)");
   const lessTransparency = matchMedia("(prefers-reduced-transparency: reduce)");
   const moreContrast = matchMedia("(prefers-contrast: more)");
   const store = window.GlassPreferences;
@@ -10,6 +12,8 @@
   function syncSettings() {
     get("variant").value = prefs.variant;
     get("strength").value = prefs.strength;
+    get("interactive").checked = prefs.interactive;
+    get("pressure").disabled = !prefs.interactive;
     const selectedTint = prefs.tint || "";
     if (!Array.from(get("tint").options).some(option => option.value === selectedTint))
       get("tint").add(new Option(selectedTint, selectedTint));
@@ -22,6 +26,84 @@
     { x: 628, y: 71, width: 194, height: 238, radius: 42 },
   ];
   let renderer, frame = 0, dirty = true;
+  let active, lastFrame, lastExpand, lastEnabled;
+  const pads = Array.from(document.querySelectorAll("#stage button"), button => ({
+    button, pressure: {value: 0, velocity: 0}, pointer: null,
+  }));
+
+  function release() {
+    if (!active) return;
+    const {pad, id, timer} = active;
+    active = null;
+    clearTimeout(timer);
+    if (id != null && pad.button.hasPointerCapture(id)) pad.button.releasePointerCapture(id);
+    queue();
+  }
+  function reset() {
+    release();
+    for (const pad of pads) {
+      pad.pressure.value = pad.pressure.velocity = 0;
+      pad.pointer = null;
+    }
+    lastFrame = undefined;
+  }
+  for (const pad of pads) {
+    const {button} = pad;
+    button.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0 || active) return;
+      button.setPointerCapture(event.pointerId);
+      active = {pad, id: event.pointerId};
+      pad.pointer = new GlassContact(event);
+      queue();
+    });
+    button.addEventListener("pointermove", event => {
+      if (active?.pad !== pad || active.id !== event.pointerId) return;
+      pad.pointer.move(event);
+      queue();
+    });
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      button.addEventListener(name, event => {
+        if (active?.pad === pad && active.id === event.pointerId) release();
+      });
+    }
+    button.addEventListener("keydown", event => {
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      if (event.repeat || active) return;
+      active = {pad, key: event.key};
+      pad.pointer = null;
+      queue();
+    });
+    button.addEventListener("keyup", event => {
+      if (active?.key === event.key) release();
+    });
+    button.addEventListener("blur", () => { if (active?.pad === pad && active.key) release(); });
+    // Assistive activation can send a click without a physical key or pointer.
+    button.addEventListener("click", event => {
+      if (event.detail || active) return;
+      active = {pad, timer: setTimeout(release, 360)};
+      pad.pointer = null;
+      queue();
+    });
+  }
+  window.addEventListener("blur", release);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      reset();
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else queue();
+  });
+
+  function placeButton(button, shape) {
+    const horizontal = n => 100 * n / backdrop.width + "%";
+    const vertical = n => 100 * n / backdrop.height + "%";
+    Object.assign(button.style, {
+      left: horizontal(shape.x), top: vertical(shape.y),
+      width: horizontal(shape.width), height: vertical(shape.height),
+      borderRadius: (100 * shape.radius / shape.width) + "% / " + (100 * shape.radius / shape.height) + "%",
+    });
+  }
   function paintBackdrop() {
     const { width: w, height: h } = backdrop;
     const offset = Number(get("offset").value);
@@ -63,7 +145,7 @@
       }
     }
   }
-  function draw() {
+  function draw(now) {
     frame = 0;
     if (dirty) {
       paintBackdrop();
@@ -76,25 +158,44 @@
     const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    // Each shape can be scrubbed into the same panel, with its original center fixed.
-    // Only geometry changes here. All shapes share the same material and source field.
+    const dt = lastFrame == null ? 1 / 60 : Math.max(0, (now - lastFrame) / 1000);
+    const enabled = get("visible").checked && prefs.interactive;
+    const still = reduced.matches || lessTransparency.matches || forced.matches;
+    if (!enabled) reset();
+    let running = false;
     const expand = get("expand").valueAsNumber;
-    const pressure = get("pressure").valueAsNumber;
-    const shapes = restingShapes.map(rest => {
+    const baseline = get("pressure").valueAsNumber;
+    const shapes = restingShapes.map((rest, i) => {
       const width = rest.width + (200 - rest.width) * expand;
       const height = rest.height + (244 - rest.height) * expand;
-      return {
+      const pad = pads[i], target = Number(active?.pad === pad);
+      if (still) {
+        pad.pressure.value = target;
+        pad.pressure.velocity = 0;
+      } else if (GlassMotion.step(pad.pressure, target, dt, 24, 1)) running = true;
+      if (!target && pad.pressure.value === 0) pad.pointer = null;
+      const contact = pad.pointer?.sample(now, canvas, backdrop.width, backdrop.height, still);
+      if (contact?.progress < 1) running = true;
+      const shape = {
         x: rest.x + (rest.width - width) / 2, y: rest.y + (rest.height - height) / 2,
-        width, height, radius: rest.radius + (42 - rest.radius) * expand, press: pressure,
+        width, height, restArea: rest.width*rest.height, radius: rest.radius + (42 - rest.radius) * expand,
+        press: baseline + (1 - baseline) * pad.pressure.value, contact,
       };
+      if (enabled !== lastEnabled) pad.button.hidden = !enabled;
+      if (expand !== lastExpand) placeButton(pad.button, shape);
+      return shape;
     });
+    lastExpand = expand;
+    lastEnabled = enabled;
     renderer.draw(get("visible").checked ? shapes : [], {
       ...prefs,
-      reducedTransparency: lessTransparency.matches, increasedContrast: moreContrast.matches,
+      reducedTransparency: lessTransparency.matches || forced.matches, increasedContrast: moreContrast.matches,
     });
+    lastFrame = running ? now : undefined;
+    if (running) queue();
   }
   function queue() {
-    if (!frame) frame = requestAnimationFrame(draw);
+    if (!frame && !document.hidden) frame = requestAnimationFrame(draw);
   }
   function boot() {
     try {
@@ -108,23 +209,27 @@
   }
   canvas.addEventListener("webglcontextlost", event => {
     event.preventDefault();
+    reset();
+    for (const pad of pads) pad.button.hidden = true;
+    lastEnabled = false;
     renderer = null;
     get("status").textContent = "图形上下文已丢失，正在等待恢复。";
   });
   canvas.addEventListener("webglcontextrestored", boot);
   document.querySelector(".controls").addEventListener("input", event => {
     if (event.target.id === "scene" || event.target.id === "offset") dirty = true;
-    if (["variant", "tint", "strength"].includes(event.target.id)) {
-      prefs = {...prefs, variant: get("variant").value, tint: get("tint").value || null, strength: get("strength").valueAsNumber};
+    if (["variant", "tint", "strength", "interactive"].includes(event.target.id)) {
+      prefs = {variant: get("variant").value, tint: get("tint").value || null,
+        strength: get("strength").valueAsNumber, interactive: get("interactive").checked};
       store.save(prefs);
-      store.updateLinks(prefs);
+      syncSettings();
     }
     queue();
   });
   window.addEventListener("storage", event => {
     if (!event.key || event.key === store.key) { prefs = store.read(); syncSettings(); queue(); }
   });
-  for (const query of [lessTransparency, moreContrast]) query.addEventListener("change", queue);
+  for (const query of [lessTransparency, moreContrast, reduced, forced]) query.addEventListener("change", queue);
   new ResizeObserver(queue).observe(canvas);
   window.addEventListener("resize", queue);
   syncSettings();

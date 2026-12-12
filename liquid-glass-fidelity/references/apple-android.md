@@ -1,6 +1,6 @@
 # Apple 与 Android 原生实现
 
-同一材料系统可以选用不同平台的实现。先确定这块玻璃由谁合成、玻璃下方的画面由谁绘制，以及宿主手中有没有当前帧的背景。如果使用 Apple 的原生 Liquid Glass，让系统负责材质外观。如果需要自己控制采样，按本参考把背景接入渲染管线，再读[自绘材质配方](material.md)调校光学表现。
+同一材料系统可以选用不同平台的实现。先确定这块玻璃由谁合成、玻璃下方的画面由谁绘制，以及宿主手中有没有当前帧的背景。如果使用 Apple 的原生 Liquid Glass，让系统负责材质外观。如果需要自己控制采样，按本参考把背景接入渲染管线，依[共享材质模型](material.md)实现。Apple 原生路径只通过公开接口使用，系统合成的法线和折射落点无法用随包 Web 诊断视图代替验证。
 
 ## iOS、iPadOS 与 macOS
 
@@ -43,6 +43,10 @@ func floatingButton(_ title: String, glass: Glass, action: @escaping () -> Void)
 - **应用控制下方绘制并确实需要自定义折射。** 预先将场景、图片或自身绘制的内容输出为未包含玻璃与玻璃前景的源。SwiftUI `layerEffect` 只可采样附着视图的栅格化层。将同一个纯 SwiftUI 背景用相同滚动和变换重绘到玻璃区域加采样余量，先 `layerEffect` 再用玻璃路径裁切，按最大位移加滤波半径填写 `maxSampleOffset`。效果层和前景分别绘制，效果副本退出命中与辅助功能树。UIKit／AppKit 支撑的视图可能无法栅格化到 SwiftUI 着色层。Metal 渲染器可先把应用背景渲染到共享的 `MTLTexture`，再在下一渲染通道采样该纹理绘制玻璃，最后合成清晰控件。对齐点、设备像素、窗口和离屏纹理的坐标及缩放，背景变化后在同一帧提交新数据。背景无法获得时使用系统材料或实色底板。[SwiftUI layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect(_:maxsampleoffset:isenabled:)) · [Metal MTLTexture](https://developer.apple.com/documentation/metal/mtltexture)
 - **验收图从实际合成画面取。** iOS／iPadOS 用设备或模拟器的整屏截图、`XCUIScreen.main.screenshot()`。`UIVisualEffectView` 子树快照可能丢失效果，Apple 要求截包含它的 `UIWindow` 或 `UIScreen`。macOS 也以系统截图或实际窗口录屏为准。测试 `.behindWindow` 时记录壁纸或其后的测试窗，用屏幕画面检验窗口后方效果。`ImageRenderer` 可用来导出纯 SwiftUI 绘制示例，Core Animation 合成层及多数 UIKit／AppKit 视图会出现占位或缺失。[UIVisualEffectView 截图说明](https://developer.apple.com/documentation/uikit/uivisualeffectview) · [XCUIScreen](https://developer.apple.com/documentation/xcuiautomation/xcuiscreen) · [ImageRenderer](https://developer.apple.com/documentation/swiftui/imagerenderer) · [macOS 截图与录屏](https://support.apple.com/guide/mac-help/take-a-screenshot-mh26782/mac)
 
+### 自绘移植范围
+
+Metal 等可编程网格路径可移植 Web 的顶点光路。先将布局点坐标统一换成短边单位，圆角族用解析距离，自定义路径按奇偶填充得到几何距离。颜色纹理仅在插值落点确定后进入后续合成。旋转屏幕、改变显示比例、进入分屏或手势被系统取消时，同时更新玻璃、触点、内容坐标和命中范围。移动浏览器的模拟触控只说明网页交互情况，系统材质和原生渲染器须在对应设备单独验收。
+
 ## Android Views 与 Jetpack Compose
 
 Android 的公开窗口模糊和 shader API 可以实现各自的材质方案。以应用能否提供正确的背景帧决定方案。保留 Material 3 或 Views 的交互、主题和控件语义，把自绘玻璃限制到有实际用途的浮层或控件。
@@ -64,39 +68,21 @@ Android 的公开窗口模糊和 shader API 可以实现各自的材质方案。
 
 ### AGSL 接线示例
 
-以下只用于先验证 Android 折射输入和坐标。示例假设形状是从 `(0, 0)` 起的圆角矩形，玻璃坐标和背景区域原点已对齐到同一未旋转坐标系，`sourceScale` 由离屏位图像素密度决定。完整材质用相同边界继续加入不同采样分支、色调和边缘光，叠加控件前景前独立验证纯位移。`RuntimeShader` 返回预乘颜色，直接采样 `BitmapShader` 保留颜色管理和预乘处理。[RuntimeShader 坐标、颜色与 Alpha](https://developer.android.com/reference/android/graphics/RuntimeShader) · [BitmapShader 滤波模式](https://developer.android.com/reference/android/graphics/BitmapShader)
+以下示例只核对背景输入、裁切和坐标，故意保持零位移。假设玻璃与源区域在同一未旋转坐标系，用 `sourceScale` 处理位图密度，`RuntimeShader` 返回预乘颜色。需要完整共享光路时，优先用 OpenGL ES 或 Vulkan 网格管线在顶点计算法线、折射和落点，再由片元对称采样。AGSL 仅能处理传入的内容，下面的接线测试不能证明已实现玻璃。[RuntimeShader 坐标、颜色与 Alpha](https://developer.android.com/reference/android/graphics/RuntimeShader) · [BitmapShader 滤波模式](https://developer.android.com/reference/android/graphics/BitmapShader)
 
 ```glsl
 uniform shader backdrop;
-uniform float2 size;
 uniform float2 sourceOrigin;
 uniform float2 sourceScale;
-uniform float radius;
-uniform float edgeWidth;
-uniform float displacement;
-
-float distanceToRoundedRect(float2 p) {
-    float2 q = abs(p - size * 0.5) - (size * 0.5 - float2(radius));
-    return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-}
 
 half4 main(float2 p) {
-    float depth = -distanceToRoundedRect(p);
-    float edge = 1.0 - smoothstep(0.0, edgeWidth, depth);
-    float2 gradient = float2(
-        distanceToRoundedRect(p + float2(0.5, 0.0)) -
-            distanceToRoundedRect(p - float2(0.5, 0.0)),
-        distanceToRoundedRect(p + float2(0.0, 0.5)) -
-            distanceToRoundedRect(p - float2(0.0, 0.5))
-    );
-    float2 normal = gradient / max(length(gradient), 0.0001);
-    return backdrop.eval((sourceOrigin + p - normal * edge * displacement) * sourceScale);
+    return backdrop.eval((sourceOrigin + p) * sourceScale);
 }
 ```
 
 ```kotlin
 // API 33+，在专门用于玻璃效果的硬件加速 Canvas 中执行。
-val runtimeShader = RuntimeShader(refractionSource)
+val runtimeShader = RuntimeShader(backdropSource)
 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = runtimeShader }
 
 // 背景生产者交付新 Bitmap 时绑定，帧可复用时保留原 Shader。
@@ -106,12 +92,8 @@ runtimeShader.setInputShader("backdrop", backdrop)
 
 // 根据当前布局、背景区域和交互状态更新。
 val cornerRadius = radiusPx.coerceIn(0f, minOf(widthPx, heightPx) / 2f)
-runtimeShader.setFloatUniform("size", widthPx, heightPx)
 runtimeShader.setFloatUniform("sourceOrigin", glassLeftPx - sourceLeftPx, glassTopPx - sourceTopPx)
 runtimeShader.setFloatUniform("sourceScale", sourceScaleX, sourceScaleY)
-runtimeShader.setFloatUniform("radius", cornerRadius)
-runtimeShader.setFloatUniform("edgeWidth", edgeWidthPx.coerceAtLeast(0.5f))
-runtimeShader.setFloatUniform("displacement", displacementPx)
 canvas.drawRoundRect(0f, 0f, widthPx, heightPx, cornerRadius, cornerRadius, paint)
 ```
 

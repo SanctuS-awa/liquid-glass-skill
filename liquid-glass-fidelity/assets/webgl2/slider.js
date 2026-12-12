@@ -26,7 +26,7 @@
   const metrics = rail.metrics;
   const motion = rail.createMotion();
   let prefs = store.initial;
-  let renderer, layout, gesture;
+  let renderer, layout, gesture, pointer;
   let frame = 0, lastFrame, needsLayout = true, lastFillWidth, needsUpload = true;
   stage.style.setProperty("--rest-width", metrics.restWidth + "px");
   stage.style.setProperty("--rest-height", metrics.restHeight + "px");
@@ -98,6 +98,8 @@
       light: Number(held), stretch}, seconds, false);
     if (!animating) motion.reset();
     const state = motion.state;
+    if (!animating || (!held && !state.press)) pointer = null;
+    const contact = pointer?.sample(now, stage, layout.width, layout.height);
     const {x, y, width, height, radius, fillWidth, glassAlpha: alpha} = rail.geometry(layout.track, fraction, state);
     if (lastFillWidth !== fillWidth) {
       paintTrack(layout, fillWidth);
@@ -106,7 +108,7 @@
     }
     if (alpha > .0001) {
       if (needsUpload) { renderer.setBackdrop(backdrop); needsUpload = false; }
-      renderer.draw([{x, y, width, height, radius, press: state.press, lightOffset: 12 * state.light}],
+      renderer.draw([{x, y, width, height, radius, restArea: metrics.restWidth*metrics.restHeight, press: state.press, lightOffset: 12 * state.light, contact}],
         {...prefs, increasedContrast: contrast.matches}, [0, 0, layout.width, layout.height], layout.sourceFromStage);
     }
     glass.style.opacity = alpha;
@@ -114,7 +116,7 @@
     stage.style.setProperty("--rest-color", held && !animating && prefs.interactive ? "#e1efff" : "#fff");
     place(thumb, layout.track.x1 + fillWidth, layout.track.y, metrics.restWidth, metrics.restHeight);
     place(focus, x + width / 2, y + height / 2, width, height);
-    if (running) queue();
+    if (running || contact?.progress < 1) queue();
     else lastFrame = undefined;
   }
 
@@ -133,6 +135,7 @@
     if (gesture) { if (gesture.id !== event.pointerId) event.preventDefault(); return; }
     if (!event.isPrimary || event.button !== 0) return;
     stage.setAttribute("data-pointer", "");
+    pointer = new GlassContact(event);
     gesture = {id: event.pointerId, touch: event.pointerType === "touch", initialValue: control.value,
       startX: event.clientX, startY: event.clientY, x: event.clientX, time: event.timeStamp,
       speed: 0, dragged: false, sampleTime: 0};
@@ -141,6 +144,8 @@
   // The browser's range thumb owns dragging and capture. Observe the input stream.
   window.addEventListener("pointermove", event => {
     if (gesture?.id !== event.pointerId) return;
+    pointer?.move(event);
+    queue();
     if (!gesture.dragged) {
       const dx = Math.abs(event.clientX - gesture.startX), dy = Math.abs(event.clientY - gesture.startY);
       gesture.dragged = dx >= 4 && (!gesture.touch || dx > dy);
@@ -154,7 +159,6 @@
     }
     gesture.x = event.clientX;
     gesture.time = event.timeStamp;
-    queue();
   });
   window.addEventListener("pointerup", event => finish(event, false));
   for (const name of ["pointercancel", "lostpointercapture"])
@@ -171,6 +175,7 @@
       cancelAnimationFrame(frame);
       frame = 0;
       lastFrame = undefined;
+      pointer = null;
       motion.reset();
     } else refresh();
   });
@@ -210,6 +215,9 @@
   }
   glass.addEventListener("webglcontextlost", event => {
     event.preventDefault();
+    finish(null, true);
+    pointer = null;
+    motion.reset();
     renderer = null;
     status.textContent = "当前使用基础滑块外观。";
     queue();

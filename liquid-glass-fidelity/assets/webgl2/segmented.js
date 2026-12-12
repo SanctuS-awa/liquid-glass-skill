@@ -19,7 +19,7 @@
   const store = window.GlassPreferences;
   let prefs = store.initial;
   let selected = Math.max(0, radios.findIndex(radio => radio.checked));
-  let target = selected, gesture = null, suppressClick = false;
+  let target = selected, gesture = null, pointer, suppressClick = false;
   let renderer, layout, pending = 0, previousTime = 0, dirty = true;
   const travel = {position: selected, velocity: 0};
   const lift = {position: 0, velocity: 0};
@@ -125,6 +125,7 @@
   function clearMotion() {
     travel.position = target;
     travel.velocity = lift.position = lift.velocity = 0;
+    pointer = null;
     group.removeAttribute("data-glass");
   }
   function draw(now) {
@@ -145,6 +146,7 @@
       moving = advance(travel, target, gesture ? 36 : 19, dt);
       opening = advance(lift, gesture || moving ? 1 : 0, 24, dt);
     }
+    let contact;
     if (lift.position > 0 || moving) {
       const t = clamp(travel.position, 0, radios.length - 1);
       const i = Math.min(Math.floor(t), radios.length - 2);
@@ -152,11 +154,12 @@
       const pressure = clamp(lift.position, 0, 1);
       const width = layout.width * (1 + .07 * pressure);
       const height = layout.height * (1 + .15 * pressure);
+      if (!group.hasAttribute("data-glass")) group.setAttribute("data-glass", "");
+      contact = pointer?.sample(now, overlay, source.width, source.height, motion.matches);
       renderer.draw([{x: cx - width / 2, y: layout.centerY - height / 2,
-        width, height, radius: height / 2, press: pressure}], {...prefs, increasedContrast: contrast.matches});
-      group.setAttribute("data-glass", "");
-    } else group.removeAttribute("data-glass");
-    if (moving || opening) { previousTime = now; queue(); }
+        width, height, restArea: layout.width*layout.height, radius: height / 2, press: pressure, contact}], {...prefs, increasedContrast: contrast.matches});
+    } else clearMotion();
+    if (moving || opening || contact?.progress < 1) { previousTime = now; queue(); }
   }
   function pointIndex(clientX) {
     return clamp((clientX - layout.firstClientX) / layout.step, 0, radios.length - 1);
@@ -175,9 +178,11 @@
     updatePalette();
     queue();
   });
+  group.addEventListener("keydown", () => { if (!gesture) pointer = null; });
   group.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0 || !layout || gesture) return;
     const index = pointIndex(event.clientX);
+    pointer = new GlassContact(event);
     gesture = {id: event.pointerId, x: event.clientX, start: index, dragged: false};
     suppressClick = false;
     group.setPointerCapture(event.pointerId);
@@ -186,8 +191,10 @@
   });
   group.addEventListener("pointermove", event => {
     if (gesture?.id !== event.pointerId || !layout) return;
+    pointer?.move(event);
     if (Math.abs(event.clientX - gesture.x) > 3) gesture.dragged = true;
-    if (gesture.dragged) { target = pointIndex(event.clientX); queue(); }
+    if (gesture.dragged) target = pointIndex(event.clientX);
+    queue();
   });
   function finish(event, commit) {
     if (!gesture || (event && gesture.id !== event.pointerId)) return;
@@ -226,6 +233,7 @@
   }
   overlay.addEventListener("webglcontextlost", event => {
     event.preventDefault();
+    finish(null, false);
     renderer = null;
     clearMotion();
   });

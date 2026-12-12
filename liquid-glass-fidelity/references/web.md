@@ -1,38 +1,52 @@
-# Web 有 SVG 和没有 SVG 时怎么画
+# Web 实现与验证
 
-被认可的 v8 网页通过 SVG 组织舞台、轨道、版式和前景。它优先由 WebGL 2 绘制玻璃面，失败后尝试 Canvas 2D，再尝试 SVG 滤镜。原 v8 `gpu-glass.js` 的 SHA-256 为 `cfa4a10596a8882fe3bf3e5f7c76a281dd9e5de599be9cb98c6b3204cbcf6378`。当前版本在此基础上以轮廓厚度限制回返取样距离，并按实际纹理密度选择采样级别。随包示例与当前网页共享光学代码，以 Canvas 提供背景、HTML 处理输入。[光学模型](../assets/webgl2/optics.js) · [宿主与纹理绑定](../assets/webgl2/renderer.js)
+## 自由测试
 
-三个无 SVG 示例均可离线直接打开。三轮廓对照可调背景位置、按压和展开程度。分段选择以原生单选控件承载色组状态，透镜采样实际标签。蓝色滑块以原生范围控件承载数值，按住时展开、横拖时从正在变化的滑轨取样、松手后回到白色滑块。两种控件都支持键盘和减少动态效果。[三轮廓与可移动底图](../assets/webgl2/index.html) · [分段选择透镜](../assets/webgl2/segmented.html) · [蓝色滑块](../assets/webgl2/slider.html)
+直接打开[壁纸实验页](../assets/webgl2/lab.html)。从六种程序绘制的底图中选一张，或导入浏览器可解码的本地壁纸。也可拖入或粘贴图片。切换预设、手绘或粘贴 SVG 路径，改变大小、比例、旋转和触点。按住 B 查看原图，按 P 保持按压，按 F 切换全屏。
 
-## 首选路径：已有 Canvas、图片、视频或应用自绘场景
+切到「法线」或「折射位移」，保持几何和材质不动，只换壁纸。比较完全在玻璃内的区域，边缘抗锯齿覆盖处会混入底图。回到「玻璃」检查同一路径实际折入的内容。详见[盲测](acceptance.md#壁纸与轮廓盲测)。
+
+三种控件演示与实验页共用 [optics.js](../assets/webgl2/optics.js) 和 [renderer.js](../assets/webgl2/renderer.js)。[三轮廓对照](../assets/webgl2/index.html)可调背景、按压和展开。[分段选择](../assets/webgl2/segmented.html)使用原生单选控件，透镜采样真实标签。[蓝色滑块](../assets/webgl2/slider.html)由原生范围控件承载数值，静置拇指单独合成在轨道上方。
+
+## 触点和按压
+
+三轮廓示例既能调节所有轮廓的按压基线，也能按住其中一个轮廓。蓝色滑块和分段选择使用相同的 [contact.js](../assets/webgl2/contact.js)。在按下时构造 `new GlassContact(event)`，在活动指针移动时调用 `move(event)`。每帧将 `sample(now, stage, width, height, reduced)` 的返回值传给对应形状的 `contact`。传入的舞台应与绘制画幅重合，包括裁切区外的部分。存在旋转、透视或非零视口原点时，由应用按实际逆变换提供布局坐标。
+
+可选的 `contact` 包含布局坐标 `x, y` 和扩散进度 `progress`。进度在按下后约 360 ms 内从 0 到 1。拖动只更新位置，保留最初的时间。抬手或取消后随 `press` 收束，到零清除触点。键盘和无触点的参考定格省略该字段。减少动态效果直接取终态，关闭交互后不绘制触点光。示例中的 360 ms 是演示选值。
+
+## 接入自绘场景
+
+需要背景画布和与之对齐的透明叠加画布。按顺序加载 `contour.js`、`optics.js`、`renderer.js`。所有轮廓都依赖 `contour.js` 的整面求解器。每种轮廓以可见短边为单位缓存高度势与梯度，自定义路径另存有符号距离。改动压力、触点或整面拱高 `sag` 时复用几何缓存。旧的 `bevel` 参数已移除。手势与弹簧可使用 `contact.js` 和 `glass-motion.js`。背景可来自自有 Canvas、ImageBitmap、已解码的图片或视频帧。视频需要同源或允许跨域纹理上传。
+
+```js
+const glass = createGlassRenderer(overlay);
+const prefs = {variant: "regular", strength: 1, interactive: true};
+const shapes = [
+  {x: 24, y: 40, width: 64, height: 64, radius: 32},
+  {x: 128, y: 40, width: 174, height: 96, rotation: 15,
+   path: "M0 0H1000V1000H0Z M350 350H650V650H350Z"}
+];
+glass.setBackdrop(backdrop);
+// UI 切换视图时传入 "normals" 或 "rays"，复用同一组顶点与光路。
+function show(view = "glass") {
+  glass.draw(shapes, {...prefs, view});
+}
+show();
+```
+
+- 单个自定义轮廓接受 `1000 × 1000` 设计坐标中的 SVG 路径数据 `d`。只传路径字符串，省略 SVG 文档、样式和脚本。奇偶规则支持孔洞。[contour.js](../assets/webgl2/contour.js) 只读取轮廓和宽高比。R32F 纹理保存到边界的有符号距离，长度以短边归一化，四周留半个短边。构建成本集中在路径或比例改变时。拖动、旋转和等比缩放复用结果。密集手绘可在预览中展示线条，提交轮廓再建场。
+- 未知展开初态时省略 `restArea`。需要表达真实展开时传入初始边界框面积。它决定散射，具体见[材质输入](material.md#输入与更新)。默认布局单位等于源纹素。需要不同尺寸时传 `draw(shapes, prefs, world, sceneFromStage)`。`world` 为左、上、宽、高组成的数组。`sceneFromStage` 是从舞台到源纹理坐标的 3×3 列主序仿射矩阵。将旋转、滚动、裁切和 `object-fit: cover` 纳入变换。宿主按可见尺寸与 DPR 分配绘图缓冲，变换的列长度用于估计散射采样范围。严重非等比映射可预先按显示比例重绘源图。
+- 源内容更新时再调用 `setBackdrop` 上传 sRGB 纹理和生成 mip。视频按新帧更新。玻璃、操作前景和指针都留在采样源之外。上下文恢复后重建资源并重传当前帧，销毁时调用 `dispose()`。
+- [材质参数表](material.md#输入与更新)列出范围与单位。固定轮廓、按压和触点，单独切换 `strength`、`ior`、`roughness`。前两项影响偏移，最后一项仅影响散射。观察真实底图上可追踪的纹路是否随偏移改变。
+
+## 历史对照
+
+原 v8 网页用 SVG 组织舞台、轨道、版式和前景，优先由 WebGL 2 绘制，其次尝试 Canvas 2D 与 SVG 滤镜。历史 `gpu-glass.js` 的 SHA-256 为 `cfa4a10596a8882fe3bf3e5f7c76a281dd9e5de599be9cb98c6b3204cbcf6378`。以下数据只描述旧实现。新模型在独立样本上另测，历史误差不得用于拟合材质参数。
 
 要复现原版的官方图对比，使用[12 个姿态的时间、轮廓与裁切](apple-frames.json)。`shape` 位于 `logicalSource` 所示的逻辑画幅，`stageFromLogical` 按 Canvas 2D 的六参数顺序映射到 960×540 舞台，`cropOnStage` 是该舞台上的裁切。登记值只供验收定位，渲染器不读取此文件。原版 v8 在这 12 个姿态上按姿态等权计算，内部/近沿 RGB MAE 分别为 **10.20 / 13.33**（8 位 RGB）；开关近沿仍有约 23 的 MAE。96 帧黑白分界连续片的同两区 p95 为 **5.59 / 12.53**。这些数包含原片压缩、底图重建和前景误差；目标设备应另取留出帧。随包无 SVG 示例采用自制背景，可用来复现实现行为。[Apple 参考视频](https://developer.apple.com/videos/play/wwdc2025/219/)
 
-加载 `optics.js`、`renderer.js`，建立绘制背景和叠加玻璃的两个画面。背景可来自应用拥有的 Canvas、ImageBitmap、已加载图片或已解码视频帧。图片与视频按固有像素尺寸分配纹理。视频需要同源或允许跨域纹理上传，按新视频帧事件更新。底图若含滑轨、列表或地图标记，这些元素也必须按真实层序绘入源画面。合成后的玻璃、前景文字和指针留在采样源之外。
+## 与 HTML 合成
 
-```js
-// backdrop 是可见、已合成的背景 canvas。overlay 是与它对齐的透明 canvas。
-// 这个例子用 backdrop 的像素坐标作为布局单位。
-const glass = createGlassRenderer(overlay);
-const settings = {variant: "regular", strength: 1, tint: null, interactive: true};
-const shapes = [
-  {x: 24, y: 40, width: 64, height: 64, radius: 32},
-  {x: 128, y: 40, width: 174, height: 64, radius: 32}
-];
-glass.setBackdrop(backdrop);
-glass.draw(shapes, settings);
-
-// 按压或全局设置变化，只提交玻璃。底图内容变更时先 setBackdrop。
-shapes[0].press = 0.7;
-settings.tint = "#90b2ff";
-glass.draw(shapes, settings);
-```
-
-- 布局层负责将叠加 Canvas 的绘图缓冲调整到可见 CSS 尺寸 × 选定 DPR。该缓冲、背景纹素、布局坐标可以有不同尺寸；使用 `draw(shapes, settings, world, sceneFromStage)` 显式传视口和从布局到源图的 3×3 列主序变换。将旋转、滚动、裁切和 `object-fit: cover` 都纳入变换。示例默认逻辑单位等于背景纹素，更大采样倍率的产品按对应比例换算 mip 足迹。[宿主示例](../assets/webgl2/scene.js)
-- 同一个背景版本只上传一次，完成小范围/宽范围细节预处理及 mip 构建。按压、纯位移及修改全局设置只更新几何和 uniform。动态背景每个新帧只合成一次；可直接复用已有 GPU 渲染目标时，省去 Canvas 到纹理的复制。恢复图形上下文时重建全部 GPU 资源并重传当前源。
-- 2× 底图上，每个布局半径占两倍纹素，对应显式 mip 级增加 1。随包宿主和着色器依据映射矩阵的列长度换算局部、宽域和顶点照明的取样足迹。严重的非等比映射可先按显示比例重绘源图，或按两个方向分别计算采样核。
-
-蓝色滑块的背景只画底色、灰轨与当前值的蓝轨，静息白滑块独立合成在上面。按住不动时更换轨道颜色或加入斜标记，可直接检验同一透镜是否折入新内容。沿边返色的行程受轮廓短边限制，避免小胶囊把中线的颜色带到整条长边。当前统一上限采用参考组件公开的最大位移与按住高度之比（37/120）；它是 Web 实现的设计比例。这个计算只读几何与压力。[滑块源码](https://github.com/bilalgursen/liquid-glass/blob/main/src/components/liquid-glass/controls/RangeSlider.tsx) · [可操作的滑块](../assets/webgl2/slider.html)
 - 对普通 HTML 列表，WebGL 没有可任意读取已合成 DOM 背景的标准接口。若所需内容可由应用绘制，可让列表与采样纹理共用同一个画面模型；若做不到，保留真实 DOM 和语义，使用浏览器原生背景模糊或简化材质并声明折射差异。不要逐帧把整页 DOM 序列化成图片。Electron 窗口透明只改变桌面合成方式；窗外程序的像素来源另依系统能力。[Windows 与 Linux 桌面合成](windows-linux.md)
 - 先由浏览器合成底图、透明玻璃目标，再叠 HTML 或矢量前景。装饰 Canvas 用 `pointer-events:none` 和 `aria-hidden`，保留原控件焦点和命中区域。共享背景的多个对象可以一批绘制。产品如需跨形状融合，应先合并其几何。
 
@@ -49,9 +63,9 @@ Liquid Glass UI 是 Bilal Gürşen 的 React 组件示例。2026-12-07 在 Chrom
 
 | 后端 | 实现步骤 | 验证重点 |
 | --- | --- | --- |
-| WebGPU / WGSL | 设备可用时建一张可采样场景纹理和一张带 mip 的环境纹理。图片可用 `copyExternalImageToTexture`；同帧应用渲染目标直接绑定为输入。为各 mip 的独立视图依次缩小，不能假设 API 会自动生成 mip。将轮廓环存为 vertex/index buffer，实例参数放 uniform 或 storage buffer。顶点阶段 `textureSampleLevel`，片元阶段保留显式 LOD 与 `textureSampleGrad`。最后按目标 alpha 约定混合并呈现。 | 单独确认纹理原点、剪裁坐标、混合及颜色编码。将 WGSL 与 WebGL 产物放在相同背景和几何上逐区比图。设备丢失重建资源，adapter 不可用时运行后备路径。 |
-| Canvas 2D | 用 Canvas 保存来源，按几何生成沿边的三角片。每片计算从源三角形到目标三角形的仿射矩阵，裁切路径后 `drawImage`。清晰背景和低分辨率背景分别缓存，轮廓内叠散射与反光，外部绘制投影。缓存 Path2D、网格和变换，几何或压力变更才改网格。 | 看三角接缝、高 DPR 成本、边缘回光与宽折射的损失。若减采样，优先处理柔化场，保留清晰源与前景。 |
-| SVG 滤镜 | 以共享、对齐的真实底图作为滤镜图像源，轮廓生成法线或位移图；将向量的两个分量编码到通道，平坦处设为中性。`feDisplacementMap` 反查底图，`feGaussianBlur` 准备柔化，`feComposite` 分配内外覆盖，之后做轮廓照明与投影。明确 `filterUnits`、`primitiveUnits`、`color-interpolation-filters`，由最终可见区域反推各输入范围。 | 各目标浏览器分别实拍滤镜；滤镜能改变其输入图，不等于能取得任意 HTML 背景。检查单位缩放、外影裁切和大滤镜区域的开销。 |
+| WebGPU / WGSL | 建带 mip 的场景纹理，独立绑定可选轮廓距离场。图片可用 `copyExternalImageToTexture`，各级 mip 另行生成。顶点在共享网格上求法线和透射落点，片元对背景作对称散射采样并合光。 | 确认原点、剪裁、混合及颜色编码。更换壁纸复验法线与位移。设备丢失时重建资源。 |
+| Canvas 2D | 用 Canvas 保存来源，按几何生成覆盖整个轮廓的三角片。每片计算从源三角形到目标三角形的仿射矩阵，裁切路径后 `drawImage`。清晰背景和低分辨率背景分别缓存，轮廓内叠散射与反光，外部绘制投影。缓存 Path2D、网格和变换，几何或压力变更才改网格。 | 看三角接缝、高 DPR 成本、边缘回光与宽折射的损失。若减采样，优先处理柔化场，保留清晰源与前景。 |
+| SVG 滤镜 | 已有 SVG 可作为独立的背景和前景。简化路径用 `feGaussianBlur` 与 `feComposite` 提供柔化和遮罩。需要完整折射时由 WebGL 读取应用绘制的背景，避免手绘位移贴图。 | 分浏览器检查滤镜覆盖区、单位缩放和阴影裁切，说明与完整光路的差异。 |
 | CSS 背景材质 | 在只能使用 DOM 背景时，通过支持的 `backdrop-filter` 模糊、透明底色、轮廓与投影保留层次；减少透明度时改高遮盖底色。 | 彩轨仍直穿轮廓说明当前只做了柔化。将该后端列为简化画质。 |
 
 [W3C WebGPU 纹理与渲染管线](https://www.w3.org/TR/webgpu/) · [WGSL 纹理取样](https://www.w3.org/TR/WGSL/#texture-builtin-functions) · [SVG Filter Effects 位移规则](https://www.w3.org/TR/filter-effects-1/#feDisplacementMapElement)
@@ -62,7 +76,7 @@ Liquid Glass UI 是 Bilal Gürşen 的 React 组件示例。2026-12-07 在 Chrom
 | --- | --- | --- |
 | 页面静止仍持续绘制 | 取消永久 rAF；背景、几何、设置或交互变化时才排一帧。同一帧合并多次通知。 | 静止后绘制和上传计数停止，首次交互能立即恢复。 |
 | 拖动导致频繁上传或重建缓冲 | 纯位移使用矩阵。共享纹理、网格和程序；渲染目标按尺寸分档复用。只为源内容变更更新背景金字塔。 | 拖动自己的玻璃时背景上传计数不变，几何连续且没有旧纹理。 |
-| 高 DPR 或大面板填充成本高 | 仅绘制玻璃与其投影的外接区域；按实测限制工作缓冲分辨率，先降宽范围环境场的分辨率和更新频率。移动对象时清理旧、新区域与拖尾。 | 以原显示 DPR 重测细白边、圆角、投影和前景；粗场降频后滚动时不能拖色。 |
+| 高 DPR 或大面板填充成本高 | 仅绘制玻璃与其投影的外接区域；按实测限制工作缓冲分辨率，先测网格密度、纹理采样和填充各自耗时。移动对象时清理旧、新区域与拖尾。 | 以原显示 DPR 重测细白边、圆角、投影和前景；减采样后检查滚动拖色及窄孔丢失。 |
 | 有阻塞或多实例开销 | 把采样计时改异步，移出热路径的同步查询与像素回读。需要前景亮度时可由应用源生成小色样并复用。多实例共用一个 GPU 上下文，密集区域按需批绘。 | GPU 性能之外看主线程、上传和合成轨迹。若主要成本在真正的源更新，单独再测动态底图。 |
 
 **实际量 GPU。** 打开三轮廓对照示例，在 DevTools 的 Snippets 运行 `measure_webgl.js`，再执行以下两条。每条会创建专用离屏目标，驱动三个形状按压，返回真实适配器信息、缓冲尺寸和异步 GPU 查询的分位数。第二条会重发同一底图，衡量新增提交在 GPU 时间线内的工作。来源捕获、CPU 复制、桌面合成、用户感受到的帧间隔须从正常产品路径另测。驱动禁用计时扩展时记录不可用，改用平台 GPU 分析工具。[GPU 计时脚本](../scripts/measure_webgl.js)
