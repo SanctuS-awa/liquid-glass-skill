@@ -20,8 +20,14 @@
   const forced = matchMedia("(forced-colors: active)");
   const context = backdrop.getContext("2d", {alpha: false});
   const rail = window.GlassRail;
-  control.addEventListener("input", () => { reading.value = control.value; });
-  if (!context || !rail || !store) return;
+  function updateReading() {
+    if (reading.value !== control.value) reading.value = control.value;
+  }
+  control.addEventListener("input", updateReading);
+  if (!context || !rail || !store) {
+    window.addEventListener("pageshow", () => requestAnimationFrame(updateReading));
+    return;
+  }
 
   const metrics = rail.metrics;
   const motion = rail.createMotion();
@@ -86,12 +92,18 @@
     frame = 0;
     const seconds = Math.max(0, (now - lastFrame) / 1000);
     lastFrame = now;
-    if (needsLayout) { layout = measure(); needsLayout = false; }
+    if (needsLayout) {
+      // History traversal may restore the native range after pageshow without input.
+      updateReading();
+      layout = measure();
+      needsLayout = false;
+    }
     if (!layout) { lastFrame = undefined; return; }
     const min = Number(control.min), max = Number(control.max);
     const fraction = (control.valueAsNumber - min) / (max - min);
     const held = Boolean(gesture);
-    const animating = Boolean(renderer && prefs.interactive && !opaque.matches && !forced.matches && !reduced.matches);
+    const animating = Boolean(renderer && !control.matches(":disabled") && prefs.interactive &&
+      !opaque.matches && !forced.matches && !reduced.matches);
     const stretch = animating && held && gesture.sampleTime
       ? rail.stretchAt(gesture.speed, Math.max(0, now - gesture.sampleTime) / 1000) : 0;
     const running = animating && motion.update({open: Number(held), press: Number(held),
@@ -133,7 +145,7 @@
 
   control.addEventListener("pointerdown", event => {
     if (gesture) { if (gesture.id !== event.pointerId) event.preventDefault(); return; }
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || control.matches(":disabled")) return;
     stage.setAttribute("data-pointer", "");
     pointer = new GlassContact(event);
     gesture = {id: event.pointerId, touch: event.pointerType === "touch", initialValue: control.value,
@@ -164,20 +176,31 @@
   for (const name of ["pointercancel", "lostpointercapture"])
     window.addEventListener(name, event => finish(event, true));
   control.addEventListener("input", queue);
+  new MutationObserver(() => {
+    if (control.matches(":disabled")) finish(null, true);
+    queue();
+  }).observe(control, {attributes: true, attributeFilter: ["disabled"]});
   control.addEventListener("keydown", () => stage.removeAttribute("data-pointer"));
   window.addEventListener("keydown", event => {
     if (event.key === "Tab") stage.removeAttribute("data-pointer");
   });
   window.addEventListener("blur", () => finish(null, true));
+  function suspend() {
+    finish(null, true);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    lastFrame = undefined;
+    pointer = null;
+    motion.reset();
+    stage.removeAttribute("data-pointer");
+    glass.style.opacity = 0;
+    thumb.style.opacity = 1;
+  }
+  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pageshow", refresh);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      finish(null, true);
-      cancelAnimationFrame(frame);
-      frame = 0;
-      lastFrame = undefined;
-      pointer = null;
-      motion.reset();
-    } else refresh();
+    if (document.hidden) suspend();
+    else refresh();
   });
 
   function syncPreferences() {
@@ -207,7 +230,7 @@
   window.addEventListener("resize", refresh);
 
   function bootRenderer() {
-    try { renderer = window.createGlassRenderer(glass); }
+    try { renderer = window.createGlassRenderer(glass, {dynamicCapsules: true, outlineCacheSize: 8}); }
     catch { renderer = null; }
     status.textContent = renderer ? "" : "当前使用基础滑块外观。";
     needsUpload = true;

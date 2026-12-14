@@ -1,4 +1,4 @@
 interface:
   display_name: "Liquid Glass · 跨平台材质"
-  short_description: "根据已验收的 Web 材质实现跨平台液态玻璃，逐形态核对画质和呈现性能"
-  default_prompt: "使用 $liquid-glass-fidelity 实现当前平台的液态玻璃，并用同帧图像和实际呈现时序验收。"
+  short_description: "用同帧底图实现液态玻璃，检查位置映射、折射、触点动效与性能"
+  default_prompt: "使用 $liquid-glass-fidelity 为当前项目接入液态玻璃，保留原有控件和键盘操作，验证换图及降级表现。"

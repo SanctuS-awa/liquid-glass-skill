@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' data: blob: file:; connect-src 'none'; base-uri 'none'; object-src 'none'">
   <title>Liquid Glass · 自由测试</title>
   <link rel="stylesheet" href="lab.css">
+  <link rel="stylesheet" href="field.css">
 </head>
 <body>
   <svg class="icons" aria-hidden="true"><defs>
@@ -42,11 +43,11 @@
 
   <main>
     <div class="workspace">
-      <section id="stage" tabindex="0" aria-label="玻璃画布。方向键移动玻璃，按住 Q 只关闭折射，按住 B 隐藏玻璃，F 键切换全屏。">
-        <canvas id="backdrop"></canvas><canvas id="glass"></canvas><canvas id="ink"></canvas>
+      <section id="stage" tabindex="0" aria-label="玻璃画布。方向键移动玻璃，按住 Shift 加速。按住 B 查看壁纸，此时方向键平移壁纸。按住 Q 只关闭折射，P 保持按压，F 切换全屏。">
+        <canvas id="backdrop" aria-hidden="true"></canvas><canvas id="glass" aria-hidden="true"></canvas><canvas id="ink" aria-hidden="true"></canvas>
         <div id="hint" hidden></div><p id="warning" hidden role="alert"></p>
         <div id="touchbar" class="bar">
-          <button id="pin" aria-pressed="false" aria-label="保持按压" title="保持按压 (P)"><svg><use href="#i-pin"/></svg><span>保持按压</span></button>
+          <button id="pin" aria-pressed="false" aria-label="保持按压" title="保持按压 (P)。开启后，点击玻璃固定触点。"><svg><use href="#i-pin"/></svg><span>保持按压</span></button>
           <button id="center" aria-label="居中玻璃" title="居中玻璃"><svg><use href="#i-home"/></svg></button>
         </div>
         <div class="bar" id="previewTools">
@@ -57,7 +58,7 @@
       </section>
       <div id="wallRow">
         <div class="group"><h2>壁纸</h2><button id="shuffle" class="icon" title="随机生成新壁纸" aria-label="随机生成新壁纸"><svg><use href="#i-shuffle"/></svg></button></div>
-        <div id="walls" aria-label="更换壁纸"></div>
+        <div id="walls" role="group" aria-label="更换壁纸"></div>
         <div class="zoom">
           <svg><use href="#i-zoom"/></svg><input id="zoom" type="range" min="100" max="400" value="100" aria-label="缩放壁纸"><button id="zoomReset" title="还原壁纸缩放和位置">100%</button>
         </div>
@@ -88,17 +89,37 @@
         </details>
         <a class="code" id="source" href="optics.js" target="_blank" rel="noopener"><svg><use href="#i-path"/></svg>查看共用光学源码 ↗</a>
       </section>
-      <section id="audit">
-        <div class="row"><h2>换图核验</h2><button id="capture">记录基准</button></div>
-        <p id="guide">记录后只换壁纸，再核对法线和折射位移是否改变。</p>
-        <div id="digests" hidden></div>
-        <button id="clearAudit" hidden>清除记录</button>
+      <section id="preset" aria-labelledby="presetTitle">
+        <div class="row"><h2 id="presetTitle">玻璃预设</h2>
+          <a class="code" href="../../references/presets.md" target="_blank" rel="noopener">格式说明 ↗</a>
+        </div>
+        <p id="presetInfo">预设含轮廓路径、材质和固定触点，不含壁纸。核验报告只记录轮廓摘要。</p>
+        <div class="pair">
+          <button id="savePreset" aria-describedby="presetInfo"><svg><use href="#i-export"/></svg>保存预设</button>
+          <button id="loadPreset" aria-describedby="presetInfo"><svg><use href="#i-export"/></svg>导入预设</button>
+          <input type="file" id="presetFile" accept=".json,application/json" hidden>
+        </div>
+        <p id="presetStatus" role="status"></p>
+      </section>
+      <section id="audit" aria-labelledby="auditTitle">
+        <div class="row"><h2 id="auditTitle">换图核验</h2><button id="capture" aria-describedby="guide">记录基准</button></div>
+        <p id="guide" role="status">记录后只换壁纸，检查法线、折射位移和玻璃成像。</p>
+        <details id="conditionDetail" hidden><summary>查看设置差异</summary><ul></ul></details>
+        <table id="digests" hidden aria-label="最近采集的 PNG 摘要，显示 SHA-256 前八位">
+          <thead><tr><th scope="col">画面</th><th scope="col">基准</th><th scope="col">本次</th><th scope="col">差异</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="coverage" hidden title="在 8 位位移图中，统计不透明度为 255 的像素，以及其中蓝色通道大于 0 的像素。"></p>
+        <div class="row" id="auditActions" hidden>
+          <button id="exportAudit" title="保存摘要和采集条件，不含原图、文件名或 SVG 路径"><svg><use href="#i-export"/></svg>导出核验报告</button>
+          <button id="clearAudit">清除记录</button>
+        </div>
       </section>
     </aside>
   </main>
-  <dialog id="editor">
+  <dialog id="editor" aria-labelledby="pathTitle">
     <form id="pathForm">
-      <h2>自定义轮廓</h2>
+      <h2 id="pathTitle">自定义轮廓</h2>
       <p>粘贴 SVG 路径的 d 值。支持曲线、凹面与多段镂空。闭合区域按奇偶规则填充。</p>
       <textarea id="pathData" aria-label="SVG 路径数据" spellcheck="false" required></textarea>
       <label class="fit"><input type="checkbox" id="fitPath" checked>自动适配尺寸，取消后使用 1000 × 1000 坐标</label>
@@ -108,7 +129,7 @@
       </div></div>
     </form>
   </dialog>
-  <div id="notice" role="status" hidden></div>
+  <div id="notice" role="status" aria-atomic="true"></div>
   <script src="contour.js"></script>
   <script src="optics.js"></script>
   <script src="renderer.js"></script>
@@ -116,7 +137,9 @@
   <script src="glass-motion.js"></script>
   <script src="wallpapers.js"></script>
   <script src="svg-fit.js"></script>
+  <script src="preset.js"></script>
   <script src="verify.js"></script>
+  <script src="field.js"></script>
   <script src="lab.js"></script>
 </body>
 </html>

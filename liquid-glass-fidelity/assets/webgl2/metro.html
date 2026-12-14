@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>汐港地铁 · 城市线路图</title>
+<link rel="stylesheet" href="metro.css">
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 13.1A9 9 0 1 1 10.9 3a7.4 7.4 0 0 0 10.1 10.1Z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+</svg>
+<header>
+  <svg class="logo" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="13" fill="var(--logo)"/><path d="M7 30 14 13l8 17 8-17 7 17" stroke="#fff" stroke-width="5" stroke-linejoin="round" fill="none"/></svg>
+  <h1>汐港地铁<small>XIGANG METRO</small></h1>
+  <div class="title">城市线路图</div>
+  <button id="run" type="button" title="暂停列车" aria-label="暂停列车"><svg><use href="#pause"/></svg></button>
+  <button id="theme" title="切换为夜色" type="button" aria-label="夜色" aria-pressed="false"><svg><use href="#moon"/></svg><span>夜色</span></button>
+</header>
+<main aria-label="汐港地铁线路图">
+  <canvas id="map" aria-label="四条模拟地铁线路，拖动地图可平移。使用加减按钮缩放。" role="img"></canvas>
+  <canvas id="glass" aria-hidden="true"></canvas>
+  <button id="bubble" type="button" aria-describedby="tips" title="拖动或方向键移动，点按吸附到最近站，Home 回到中央站">
+    <span class="pin"><svg viewBox="0 0 24 24"><rect x="5.5" y="3" width="13" height="15" rx="4"/><path d="M6 11h12m-9 4h.1m5.8 0h.1M9 18l-3 3m9-3 3 3"/></svg></span>
+    <span class="station"><b>明珠广场</b><small>Mingzhu Square</small></span>
+    <span class="dots" aria-hidden="true"></span>
+  </button>
+  <div class="compass" aria-hidden="true">N<svg viewBox="0 0 24 29"><path d="M12 1 2 27l10-7Z" fill="currentColor"/><path d="M12 1 22 27l-10-7Z" fill="#8896a7"/></svg></div>
+  <div id="tips" role="status">拖动气泡查站，点按吸附</div>
+  <div class="zoom">
+    <button type="button" id="plus" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <output aria-label="地图比例">100%</output>
+    <button type="button" id="minus" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button type="button" id="home" title="回到明珠广场" aria-label="回到明珠广场"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+  </div>
+</main>
+<footer>
+  <span><i>1</i>环湾线</span><span><i>2</i>青山线</span><span><i>3</i>花园线</span><span><i>4</i>机场线</span>
+  <span class="note">虚构城市 · 模拟运行</span>
+</footer>
+<script src="contour.js"></script><script src="optics.js"></script><script src="renderer.js"></script>
+<script src="glass-motion.js"></script><script src="contact.js"></script>
+<script src="metro-city.js"></script><script src="metro.js"></script>
+</body>
+</html>

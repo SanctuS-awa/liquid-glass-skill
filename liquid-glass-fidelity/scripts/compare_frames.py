@@ -183,6 +183,9 @@ def compare(case, base):
         mask = full_mask[y0:y1, x0:x1]
         result = measure(mask, reference, candidate, difference, similarity, window)
         reference_count = int(full_mask.sum())
+        # Hash the effective full-frame mask after foreground exclusion. A
+        # path or pixel count alone does not identify the sampled locations.
+        result["maskSHA256"] = sha256(np.packbits(full_mask).tobytes()).hexdigest()
         result["referencePixels"] = reference_count
         result["overlapFraction"] = result["pixels"] / reference_count if reference_count else None
         result["geometryBandClipped"] = name in clipped

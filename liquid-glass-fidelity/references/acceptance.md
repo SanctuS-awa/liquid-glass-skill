@@ -6,7 +6,13 @@
 
 在实验页按住 Q 或点「关闭折射」可暂时令整块玻璃的 `strength` 为 0，同时保留按压、轮廓、光照和散射。松开 Q 或再次点按按钮恢复。按住 B 显示原底图。
 
-可在实验页点击「换图核验 → 记录基准」，换一张壁纸后点击「核对当前」。[verify.js](../assets/webgl2/verify.js) 在同一个事件内分别将背景、法线、折射位移画布编码为 PNG，比较完整 SHA-256 并显示前八位。浏览器、渲染后端、画幅大小、位置、按压状态和几何参数要保持一致。将折射率改为 1 可以做反例，此时法线不变，原有非零位移会消失。核验只比较两次已编码的画面，无法覆盖所有输入。
+**固定条件。** 在实验页按 P 保持按压，可再点玻璃内一点固定偏心触点。点「记录基准」会等按压稳定。仅切换壁纸，再点「核对当前」。画面调整后界面标出上一次结果。可展开差异检查显示区域、DPR、几何、材质、触点、图形上下文和取景设置。条件变化时先恢复原值或「清除记录」再建基准。把折射率改为 1 作反例，此时应显示条件已变，法线不变，可测位移消失。
+
+**解读输出。** [verify.js](../assets/webgl2/verify.js) 对同一次同步绘制中的壁纸、法线、折射位移和透明玻璃层分别取 PNG 摘要。核验通过要求条件相同、壁纸变化、法线和位移的完整 SHA-256 相同、可测非零位移存在，且玻璃层与内部成像均有变化。仅替换玻璃之外的一小块背景时，内部可能不变。检查新的纹理是否确实经过玻璃下方。
+
+**采集稳定性。** 手动核验时冻结同一份输入，再连续绘制透明玻璃层。比较整个 WebGL RGBA8 缓冲，包括边缘和投影。连续两次逐字节一致时记录后一帧，最多绘制四次。`stability.draws` 是实际绘制次数，`stability.deltas` 依序给出相邻两次发生变化的通道数 `changedChannels` 与最大绝对码值差 `peak`。没有误差容限，不依据历史摘要挑选帧。持续不稳定时显示错误并保留原记录。该检查只作用于手动换图核验，不会让实时视图、动画或整面检查多画这些帧。
+
+**保存证据。** 「导出核验报告」记录基准、本次条件、时间与差异，保存四张 PNG 和内部 RGB 的摘要。原图、文件名及 SVG 路径原文不写入报告。自定义路径只保存哈希。内部掩码取位移诊断缓冲中 A 为 255 的像素，非零计数取其中 B 大于 0 的像素。按 WebGL 自下而上逐行排列相同掩码内的成像 RGB 后计算 SHA-256。只在手动采集时同步回读。8 位量化会漏掉很小的位移。不能用摘要衡量误差大小、证明光学精度或要求跨设备编码字节一致。
 
 先记录引擎文件版本、默认材质、环境和判据，再由使用者独立选择未见过的照片和手绘轮廓。第一次测试应保留默认参数。内置图、开发中已看过的图和公开对照片一律归入已知样本。
 
@@ -115,6 +121,52 @@ python scripts/compare_frames.py manifest.json --out frame-metrics.json
 - SSIM 仅使用整个局部窗口都落在同一遮罩内的中心。细带可能没有这样的中心，结果显示为 `null`。如需改窗口，预先固定同一奇数尺寸，并将它用于被比较的各版本。RGB 误差单位为 8 位码值，线性亮度偏差为归一化量，正值表示候选更亮。
 - 场景序列每帧加一个独立 `id`，同序列 `timeMs` 严格递增。逐帧记录各区覆盖，序列分位数只纳入完整区域。`sequenceVerifiedRGBMAE` 只汇总配准通过的帧，`sequenceRGBMAE` 还纳入未核实帧供诊断。严格复测使用 `--require-alignment`，核对 `alignmentCounts`、`framesWithFullRegion` 与 `framesTotal`。按时间查峰值原图，再回到原速片段观察。
 
+要并排查看结果，请用[逐帧对照](review.md)生成本地 HTML。脚本核对参考图、候选图和测量分区，在绘制时按整像素偏移裁出共同区域。新版报告为每个区域写入 `maskSHA256`，取扣除前景之后、裁切重叠区域之前的完整布尔遮罩，按行优先顺序用 `numpy.packbits` 打包后计算摘要。
+
+### 控件与实验页回归
+
+在技能根目录执行 `node scripts/verify_web.cjs --suite all --seed 20261213 --out web-run`。需要 Node.js、Playwright 和安装好的 Chrome。可用 `--channel msedge` 或 `--channel chromium`。目录必须尚未创建，省略 `--out` 只输出进度与失败信息。用 `--list` 查看全部分组。省略种子会为这一轮抽取新值，复现时传入同一个整数。
+
+| 选择 | 用途 |
+| --- | --- |
+| `smoke`（默认） | 渲染器、最小接入和整面检查 |
+| `optics` | 轮廓、顶点光路、纹理方向与连续运动 |
+| `lab` | 实验室、图片与触控输入、整面检查、预设和[离线报告](field.md#导出可拖动的离线报告) |
+| `ui` | 宿主、响应式图片、视频、控件、胶囊插值、手势成本、地图与模块导出 |
+| `all` | 以上各组去重后串行运行 |
+
+[统一入口](../scripts/verify_web.cjs)不安装依赖。`summary.json` 记录环境、种子、代码摘要和每项退出状态，另存各脚本日志及支持的截图。只在 `complete` 和 `passed` 都为真时视为整轮通过。中途更新源文件需重新测量。每项的总耗时包含启动浏览器和输出文件的时间，不能用于宣称渲染性能。按压脚本、图片配准和独立性能计时需按下文分别运行。
+
+
+下表也可逐项运行。图形上下文恢复测试依赖 `WEBGL_lose_context`，缺少扩展时记录实际跳过项。脚本模拟桌面或触摸输入，实机触控与实屏呈现另测。
+
+| 命令 | 验证对象 |
+| --- | --- |
+| [`node scripts/check_host.cjs`](../scripts/check_host.cjs) | 横竖裁切、DPR、合并绘制、静置、换图、上下文恢复与基础样式 |
+| [`node scripts/check_renderer.cjs`](../scripts/check_renderer.cjs) | 同帧分批绘制、独立变换、默认和小网格、缓存与释放。[可选参数](renderer.md) |
+| [`node scripts/check_controls.cjs`](../scripts/check_controls.cjs) | 偏心抓取、取消、禁用中断、历史返回、键盘和降级 |
+| [`node scripts/check_lab.cjs`](../scripts/check_lab.cjs) | 换图、固定触点、导出、反例、异步加载、窄屏和错误恢复。用 `--out 新目录` 保存结果和截图。 |
+| [`node scripts/check_preset.cjs`](../scripts/check_preset.cjs) | [玻璃预设](presets.md)的往返、异形路径、错误输入与失败后的状态保留 |
+| [`node scripts/check_rays.cjs --seed 20261213`](../scripts/check_rays.cjs) | 按[独立光路测试](rays.md)复核着色器顶点输出、临界角与能量 |
+| [`node scripts/check_contour.cjs`](../scripts/check_contour.cjs) | [偏心孔、窄缝、极端比例和解析解](contour.md) |
+| [`node scripts/check_sampling.cjs`](../scripts/check_sampling.cjs) | [斜线配准、压缩方向、遮罩换图和 SVG 留白](sampling.md) |
+| [`node scripts/check_temporal.cjs`](../scripts/check_temporal.cjs) | [底图运动、相位、按压连续性和重放](temporal.md) |
+| [`node scripts/check_export.cjs`](../scripts/check_export.cjs) | [ES 模块和传统接入](export.md)与原始脚本成像一致性 |
+| [`node scripts/check_video.cjs`](../scripts/check_video.cjs) | [视频帧同步和暂停跳转](video.md) |
+| [`node scripts/check_images.cjs`](../scripts/check_images.cjs) | 1x、2x、非整数倍率图片和 Canvas 交替上传 |
+| [`node scripts/check_field.cjs`](../scripts/check_field.cjs) | [整面与中央读数](field.md)、对照图复算、圆环和无上下文 |
+| [`node scripts/check_field_card.cjs`](../scripts/check_field_card.cjs) | [可拖动的离线报告](field.md#导出可拖动的离线报告)、无 WebGL 浏览、键盘、预设和数据下载 |
+| [`node scripts/check_lab_inputs.cjs`](../scripts/check_lab_inputs.cjs) | 壁纸替换、取消、SVG、焦点、键盘和触控 |
+| [`node scripts/check_capsules.cjs`](../scripts/check_capsules.cjs) | 核对胶囊的精确解和动态近似 |
+| [`node scripts/check_gesture_cost.cjs`](../scripts/check_gesture_cost.cjs) | [实际连续拖动和静置成本](motion-cost.md) |
+| [`node scripts/check_metro.cjs`](../scripts/check_metro.cjs) | [动态图层](metro.md)的拖动、缩放、夜景与降级。另用 [bench_metro.cjs](../scripts/bench_metro.cjs) 统计上传开销。 |
+
+下列测试可按项目需求分别运行。它们还需要本地编译器或 Python 环境，不包含在上述 `all` 组中。
+
+- [Windows 原生光路](d3d11.md)使用本地编译的 Direct3D 11 探针。
+- [ES 模块类型检查](export.md)使用项目已有的 TypeScript。
+- [阅览页生成与交互](review.md)需要 Python 标准库、Node.js、Playwright 和 Chrome。
+
 ### 按压回归
 
 在技能根目录运行 `python -B scripts/check_press.py --out press-run`。目标目录须尚未创建。依赖 Python、Pillow、websockets 和本机 Chromium 系浏览器。可传 `--chrome` 指定路径，或对随包演示使用 `--software` 另测 SwiftShader。
@@ -134,6 +186,7 @@ python scripts/compare_frames.py manifest.json --out frame-metrics.json
 ```sh
 python scripts/capture_web.py --out assets/calibration/captures
 python scripts/compare_frames.py assets/calibration/manifest.sample.json --require-alignment --out frame-metrics.json
+python scripts/review_frames.py frame-metrics.json --images assets/calibration --out review.html
 ```
 
 可以用 `--chrome` 指定 Chromium、Chrome 或 Edge 可执行文件，或用 `--page` 指定保留相同舞台布局与控件 ID 的本地候选 HTML。其他实现可直接导出等尺寸候选并按清单放在 `captures/`。工具为每次采集创建隔离配置，等待两张连续合成截图像素一致，并保留实际 WebGL 2 适配器信息。无硬件上下文时，可对信任的本地页面试用 `--software`，并如实记录该路径。不同 Chromium 版本、驱动及软件渲染的像素细节可能有偏差。

@@ -1,33 +1,44 @@
 ---
 name: liquid-glass-fidelity
-description: 在 Web、Windows、Linux、macOS、iOS 或 Android 实现与验收 Liquid Glass。适用于本地壁纸、任意闭合轮廓、滑块和分段选择、几何折射、触点响应、无障碍、性能排查及独立盲测。
+description: 在 Web、Windows、Linux、macOS、iOS 和 Android 中实现、移植、调试或验收液态玻璃（Liquid Glass）。适合真实底图折射、整面按压、触点高光、带孔轮廓、玻璃滑块和按钮，也用于排查中心不弯、取样错位、动画闪烁和拖动卡顿。
 ---
 
-# Liquid Glass 跨平台实现与验收
+# Liquid Glass 实现与验收
 
-先打开[壁纸与自由轮廓实验页](assets/webgl2/lab.html)。用一张没有参与开发的本地图片，画一个有凹口的轮廓，按住、拖动、旋转。保持玻璃的位置和状态不变，再换一张壁纸。材质画面应随底图改变，法线和折射位移应保持一致。
+先在目标项目找到背景来源、显示它的坐标变换、要折射的内容和需要保持清晰的前景。保留原有布局、控件行为与用户指定的材质。只读当前任务需要的入口。
 
-[Apple 公开演示](https://developer.apple.com/videos/play/wwdc2025/219/)用于了解可观察的行为和检查成品。随包 WebGL 2 实现采用自定的材质与灯光近似，Apple 内部参数未知。整包可放入宿主的 skills 目录，也可使用相对路径直接打开各示例。
-
-## 实现顺序
-
-1. **确定背景。** 把同帧壁纸、滑轨、地图等需要折射的内容合成到源纹理。登记裁切、缩放和坐标变换。操作标签、焦点和图标默认最后绘制。拿不到有效背景时使用系统材质或明确标注简化效果。
-2. **固定一套光路。** 全部实例共享材质。整块玻璃使用同一条高度方程。由完整轮廓求连续曲面，压力、触点力矩和拱高作用于全域。禁止为边带、内区或触点附近另设折射公式和倍率。顶点统一计算法线、直达光、内部回返光和反射光的取样坐标。片元只负责过滤和合光。常规材质对整个轮廓统一测光，排除孔洞和轮廓外的采样中心。禁止按像素坐标、文件名、场景身份、颜色类别或参考帧指定折射和补光。测光结果禁止反馈至光路。自定义路径的距离场只保存几何。[输入、参数与计算过程](references/material.md)
-3. **接入交互。** 用原生控件承载数值、键盘、焦点和辅助功能语义。按压、拖动、取消、释放和减少动态效果共用同一呈现时间线。玻璃稳定且底图静止后停止绘制。[交互动效与回放](references/motion.md)
-4. **独立检查。** 在看到留出样本之前确定代码、材质值和判据。分别验证静置、无触点长按和偏心长按时的整面位移与成像。单列内部和中央的结果，避免边界强位移掩盖内部失效。分区、截图、色差、边界宽度仅用于验收。禁止据此反推常量、拟合目标像素或对某张图增设分支。发现问题时先复现可解释的几何、采样或交互缺陷，再用新样本验证。旧失败样本留作回归。[盲测与同帧对照](references/acceptance.md)
-5. **测量实际成本。** 记录设备、后端、DPR、刷新率和画质档。分别测拖动、背景更新、多实例、静止与唤醒。GPU 耗时、动画回调和实际屏幕呈现分开报告。
-
-## 实作入口
-
-| 目标 | 资料与示例 |
+| 任务 | 从这里开始 |
 | --- | --- |
-| Web | [壁纸实验页](assets/webgl2/lab.html) · [三轮廓与可移动底图](assets/webgl2/index.html) · [蓝色滑块](assets/webgl2/slider.html) · [分段选择](assets/webgl2/segmented.html) · [接入与降级](references/web.md) |
-| Windows、Linux | [D3D11、DirectComposition、Qt Quick 与 Wayland](references/windows-linux.md) |
-| macOS、iOS、Android | [Apple 系统材质、Metal、Android RuntimeShader 与降级](references/apple-android.md) |
+| 为照片、视频或画布加玻璃按钮 | [最小示例](assets/webgl2/host.html) · [裁切、更新和降级](references/host.md) · [播放与跳转](references/video.md) |
+| 把引擎带到新项目或避免全局命名冲突 | [导出 ES 模块、传统脚本与离线示例](references/export.md) |
+| 已有渲染循环，多控件或多层滚动 | [渲染器 API 与网格](references/renderer.md) · [Web 后端](references/web.md) |
+| 保存或复用材质、SVG 和固定触点 | [自由实验页](assets/webgl2/lab.html) · [预设导入](references/presets.md) |
+| 留存或分享一次整面检查 | [离线报告](references/field.md#导出可拖动的离线报告) · [采集脚本](scripts/capture_field.cjs) |
+| 连续移动的背景、局部纹理上传 | [汐港地铁](assets/webgl2/metro.html) · [坐标与性能](references/metro.md) |
+| 交互、取消、键盘、减弱动态效果 | [滑块](assets/webgl2/slider.html) · [分段选择](assets/webgl2/segmented.html) · [手势回放](references/motion.md) |
+| 原生平台或跨端移植 | [Windows 与 Linux](references/windows-linux.md) · [Direct3D 11 光路](references/d3d11.md) · [Apple 平台与 Android](references/apple-android.md) |
+| 复现指定画面或核对参考视频 | [三轮廓页](assets/webgl2/index.html) · [配准与分区测量](references/acceptance.md) · [逐帧对照](references/review.md) |
 
-## 交付前检查
+## 接入时保留的约束
 
-- 在实验页对调壁纸和轮廓，分别查看材质、法线和折射位移。固定同一触点与几何，切换展开倍率，确认改变散射时位移图不变。把折射强度设为零，确认位移消失。柔化宽度只反映散射与成像，检查折射要观察结构位移。
-- 在[三轮廓页](assets/webgl2/index.html)按住面板左上、中央、右下，再拖动和松开。检查内角接缝、局部光、持续按压与复位。另测滑块、分段选择、减少动态效果和关闭交互。运行 `python -B scripts/check_press.py`，详见[按压回归](references/acceptance.md#按压回归)。
-- 将[官方演示的 12 个历史姿态](references/apple-frames.json)、[九组历史自制样本](assets/calibration/manifest.sample.json)和本次盲测分别记录。有同姿态原片时附对照图。缺少对应手势的原片时，只报告实际观测。
-- 分别报告宿主之间是否一致、换图后光路是否不变、实际观感与原片有何差异。交付可运行入口、材质设置、最差形态或时刻、测量条件及未测范围。说明平台差异和降级时丢失的效果。
+1. **同一时刻，正确位置。** 将要折射的壁纸、轨道或场景合成到同帧源纹理。计入裁切、缩放、滚动、DPR 和坐标系。玻璃不得采入自身。标签、图标和焦点圈通常最后绘制。拿不到像素时使用系统材质或清楚标明简化效果。
+2. **同一材质，几何决定光路。** 遵守[材质方程与单位](references/material.md)。整块轮廓共同求解高度和法线，压力与偏心触点作用于整面。顶点计算直达、内部回返与反射的取样中心。片元仅围绕这些坐标过滤和合光。测光排除孔洞和外部，只影响成像。距离场只保存几何。禁止按场景、像素、区域、颜色或参考帧指定折射、边带倍率和补光。
+3. **控件可以独立运行。** 原生控件管理值、键盘、焦点和辅助功能。覆盖拖动、释放、取消、失焦和系统偏好。静止后停止绘制。图形上下文丢失时保留可操作的基础外观，恢复后重传当前底图并重画。
+
+## 根据症状验证
+
+| 现象 | 先做的对照 | 进一步查验 |
+| --- | --- | --- |
+| 只有边缘在动，或中央看不出折射 | 换斜纹网格，按 P 固定，再点偏心位置。按 D 分别对照关折射和静置。区分位移、成像与中央无样本。 | [整面检查](references/field.md) · [按压回归](references/acceptance.md#按压回归) |
+| 换图后光路改变，或图案在错误的位置 | 固定姿态只换壁纸。法线和位移应一致，内部成像应跟随新纹理。再用斜线测实际取样位置。 | [换图核验](references/acceptance.md#壁纸与轮廓盲测) · [纹理配准](references/sampling.md) |
+| 小孔消失、细缝粘连、长条中心异常 | 分别看轮廓覆盖、势函数和残差。用圆盘、圆环与狭长解析解交叉检查。 | [轮廓求解](references/contour.md) |
+| 改材质后出现跳变或错误方向 | 散射变化不应移动光路。`ior=1` 或 `strength=0` 时直达位移归零。检查全反射边界和能量分配。 | [独立顶点测量](references/rays.md) · [运动帧序列](references/temporal.md) |
+| 拖动卡顿、松手后仍耗电 | 分开记录同步求解、纹理上传、CPU 提交、GPU 和实屏呈现。比较首次与重复拖动、静置与唤醒。 | [实际拖动成本](references/motion-cost.md) · [上传计时](references/metro.md) |
+
+## 完成前
+
+优先复测目标项目的真实入口。换一张未经调参的底图、改变画幅或 DPR、尝试新轮廓并检查降级。改随包 Web 实现时，在技能根目录运行 `node scripts/verify_web.cjs --suite smoke`，按需选 [optics、lab、ui 或 all](references/acceptance.md#控件与实验页回归)。附带示例通过后仍需在目标项目验证。
+
+做独立对照时先锁定实现、默认参数和判据，再看留出样本。截图、分区、色差和过渡宽度仅用于验证。保留失败案例，修复机制后另换样本复测。分开记录[公开演示的历史姿态](references/apple-frames.json)、[自制样本](assets/calibration/manifest.sample.json)和本次实测。
+
+交付可运行入口、修改位置、实测条件、失败案例及未测范围。区分跨宿主一致、换图光路独立和视觉相似。随包 WebGL 2 材质是对 [Apple 公开演示](https://developer.apple.com/videos/play/wwdc2025/219/) 的独立近似，内部参数未知。

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!--CSP-->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Liquid Glass · 离线示例</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#101011;
+        color:#f7f7fa;font:14px/1.4 system-ui,"Microsoft YaHei UI",sans-serif}
+  nav {display:flex;align-items:center;justify-content:center;gap:4px;flex:none;
+       padding:calc(6px + env(safe-area-inset-top)) 8px 6px;border-bottom:1px solid #313135;background:#1a1a1d}
+  nav[hidden] {display:none}
+  a {display:flex;align-items:center;justify-content:center;min-height:36px;padding:0 16px;
+     border-radius:9px;text-decoration:none;color:#c4c6cf;white-space:nowrap}
+  a:hover {background:#2c2d31;color:white}
+  a[aria-current] {background:#e9ebf1;color:#18191e;font-weight:600}
+  a:focus-visible {outline:2px solid #87c5ff;outline-offset:1px}
+  main {position:relative;flex:1;min-height:0}
+  iframe {position:absolute;inset:0;width:100%;height:100%;border:0}
+  iframe[inert] {visibility:hidden;pointer-events:none}
+  @media(max-width:660px) {
+    nav {gap:2px;padding-inline:4px}
+    a {flex:1;padding:0 3px;font-size:13px;min-height:40px}
+    a span {display:none}
+  }
+  @media(forced-colors:active) {a[aria-current] {outline:2px solid Highlight}}
+</style>
+</head>
+<body>
+<nav aria-label="液态玻璃示例">
+  <a href="#lab" aria-label="自由实验室">实验<span>室</span></a>
+  <a href="#host" aria-label="接入按钮">接入<span>按钮</span></a>
+  <a href="#metro" aria-label="汐港地铁"><span>汐港</span>地铁</a>
+  <a href="#index" aria-label="材质对照"><span>材质</span>对照</a>
+  <a href="#segmented" aria-label="分段选择">分段<span>选择</span></a>
+  <a href="#slider" aria-label="亮度滑块"><span>亮度</span>滑块</a>
+</nav>
+<main></main>
+<noscript>请启用 JavaScript 后重新打开示例。</noscript>
+<script>
+(() => {
+  "use strict";
+  const pages = /*PAGES*/null;
+  const nav = document.querySelector("nav"), view = document.querySelector("main");
+  if (!pages) {
+    nav.hidden = true;
+    view.textContent = "这是构建模板。请在仓库根目录运行 python -B tools/build-demo.py --out Liquid-Glass.html。";
+    return;
+  }
+  let active, lab;
+  function show() {
+    const route = location.hash.slice(1);
+    const key = Object.hasOwn(pages, route) ? route : "lab";
+    if (active?.dataset.demo === key) return;
+    const link = nav.querySelector('[href="#' + key + '"]');
+    for (const a of nav.querySelectorAll("a")) a.removeAttribute("aria-current");
+    link.setAttribute("aria-current","page");
+    const title = link.getAttribute("aria-label");
+    document.title = "Liquid Glass · " + title;
+    // Keep the user's lab wallpaper and audit. Discard other demos on exit,
+    // including the animated map, so they cannot keep rendering off screen.
+    if (active && active !== lab) active.remove();
+    if (lab) lab.toggleAttribute("inert", key !== "lab");
+    nav.hidden = false;
+    if (key === "lab" && lab) {
+      active = lab;
+      nav.hidden = !!lab.contentDocument.querySelector("#stage.max");
+      lab.contentWindow.focus();
+      return;
+    }
+    const frame = document.createElement("iframe");
+    active = frame;
+    if (key === "lab") lab = frame;
+    frame.dataset.demo = key;
+    frame.title = title;
+    frame.allowFullscreen = true;
+    frame.addEventListener("load", () => {
+      if (frame === lab) {
+        const stage = frame.contentDocument.getElementById("stage");
+        new MutationObserver(() => {
+          if (active === lab) nav.hidden = stage.classList.contains("max");
+        }).observe(stage,{attributes:true,attributeFilter:["class"]});
+      }
+      if (active === frame) frame.contentWindow.focus();
+    }, {once:true});
+    frame.srcdoc = pages[key];
+    view.append(frame);
+  }
+  window.addEventListener("hashchange", show);
+  show();
+})();
+</script>
+</body>
+</html>

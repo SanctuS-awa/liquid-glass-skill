@@ -24,23 +24,36 @@
     uniform sampler2D wallpaper;
     uniform mat3 boxToUV;
     uniform highp sampler2D aperture;
+    uniform vec2 capsuleSize;
     uniform float span;
+    uniform vec4 imageSpan;
     out vec4 reading;
     void main(){
       // Integrate the oriented footprint on a uniform lattice. Compare each
       // cell with a coarser octave to distinguish detail from a smooth field.
       const int cells=16;
       float count=0.;
-      float lod=max(0.,log2(span/float(cells)));
+      float texelSpan=span;
+      if(any(notEqual(imageSpan,vec4(0.)))) {
+        vec2 size=vec2(textureSize(wallpaper,0));
+        texelSpan=max(length(imageSpan.xy*size),length(imageSpan.zw*size));
+      }
+      float lod=max(0.,log2(texelSpan/float(cells)));
       vec3 mean=vec3(0.);
       float energy=0.;
       for(int j=0;j<cells;j++) for(int i=0;i<cells;i++){
         vec2 p=(vec2(i,j)+.5)/float(cells)-.5;
-        // Sample the signed potential before metering. Exclude empty
-        // corners and internal holes from the integral.
-        ivec2 size=textureSize(aperture,0);
-        ivec2 node=ivec2(1.5+(p+.5)*vec2(size-3));
-        float weight=texelFetch(aperture,node,0).x>0. ? 1. : 0.;
+        float weight;
+        if(capsuleSize.x>0.) {
+          // Use the actual aperture, not either interpolation anchor.
+          vec2 d=max(abs(p*capsuleSize)-.5*(capsuleSize-1.),0.);
+          weight=dot(d,d)<.25 ? 1. : 0.;
+        } else {
+          // Exclude empty corners and internal holes from the integral.
+          ivec2 size=textureSize(aperture,0);
+          ivec2 node=ivec2(1.5+(p+.5)*vec2(size-3));
+          weight=texelFetch(aperture,node,0).x>0. ? 1. : 0.;
+        }
         count+=weight;
         vec2 uv=(boxToUV*vec3(p,1.)).xy;
         vec3 local=textureLod(wallpaper,uv,lod).rgb;
@@ -63,7 +76,8 @@
     uniform mat3 sceneFromStage;
     uniform vec2 sceneSize, light;
     uniform float radius, pressure, strength, ior, thickness, sag;
-    uniform highp sampler2D sheet;
+    uniform highp sampler2D sheet, nextSheet;
+    uniform vec3 capsule;
     // A custom outline contains only geometric signed distances. It has
     // no directions, source colours, normals, heights or optical data.
     uniform highp sampler2D contour;
@@ -90,13 +104,28 @@
 
     // The sheet covers the whole visible bounding box with one ghost
     // node on each side. Interpolate the potential and its differential.
-    vec3 membrane(vec2 uv) {
-      ivec2 last=textureSize(sheet,0)-1;
+    vec3 fieldAt(highp sampler2D source,vec2 uv) {
+      ivec2 last=textureSize(source,0)-1;
       vec2 node=clamp(1.+uv*vec2(last-2),vec2(0.),vec2(last));
       ivec2 a=ivec2(node), b=min(a+1,last);
       vec2 f=fract(node);
-      return mix(mix(texelFetch(sheet,a,0).rgb,texelFetch(sheet,ivec2(b.x,a.y),0).rgb,f.x),
-                 mix(texelFetch(sheet,ivec2(a.x,b.y),0).rgb,texelFetch(sheet,b,0).rgb,f.x),f.y);
+      return mix(mix(texelFetch(source,a,0).rgb,texelFetch(source,ivec2(b.x,a.y),0).rgb,f.x),
+                 mix(texelFetch(source,ivec2(a.x,b.y),0).rgb,texelFetch(source,b,0).rgb,f.x),f.y);
+    }
+
+    vec3 membrane(vec2 q,vec2 extent) {
+      if(capsule.x==0.) return fieldAt(sheet,.5+q/extent);
+      // Match points along the center segment. On each end cap the
+      // coordinate follows the cap's center by translation, so equal
+      // signed distances stay aligned all the way to the silhouette.
+      bool vertical=extent.y>extent.x;
+      vec2 p=vertical?q.yx:q;
+      float axis=max(extent.x,extent.y);
+      float t=clamp(p.x/max(axis-1.,1e-6),-.5,.5);
+      vec2 u=.5+(p.x+t*(capsule.xy-axis))/capsule.xy;
+      vec3 field=fieldAt(sheet,vec2(u.x,.5+p.y));
+      if(capsule.z>0.) field=mix(field,fieldAt(nextSheet,vec2(u.y,.5+p.y)),capsule.z);
+      return vertical?field.xzy:field;
     }
 
     void main() {
@@ -111,7 +140,7 @@
       // displacement of a uniformly loaded elastic sheet. A full press
       // loads the whole reference disk. The same potential drives both
       // modes for every outline, without a separate shoulder or centre.
-      vec3 field = membrane(.5+q/extent);
+      vec3 field = membrane(q,extent);
       vec2 center = shape.xy+.5*shape.zw;
       vec2 lever = transpose(turn)*(contact.xy-center)/span;
       float arm = .5*length(extent);
@@ -186,7 +215,10 @@
     uniform sampler2D meter;
     uniform bool adaptive;
     uniform vec2 light;
-    uniform float pressure, ior, roughness, extinction, sourceSpan, sag, expansion, thickness;
+    uniform float pressure, ior, roughness, extinction, sag, expansion, thickness;
+    uniform mat3 sceneFromStage;
+    uniform vec2 sceneSize;
+    uniform vec4 shape;
     uniform bool opaque, highContrast;
     uniform int diagnostic;
     in vec2 transmittedUV, mirrorUV, returnUV, offset, touch;
@@ -199,32 +231,58 @@
       return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
     }
 
-    // Map an isotropic aperture through the Jacobian of the direct ray.
-    // A large footprint along one axis does not erase detail across it.
-    // The symmetric square root of J J^T + sigma^2 I maps a disk to the
-    // combined ellipse. Paired samples keep the original ray as centroid.
+    // Integrate a single projected footprint. The local ray Jacobian J and
+    // the coating (isotropic in STAGE space) have independent covariances.
+    // Transform both to texels before adding, including shear and rotation.
     vec3 scatter(float diameter,mat2 jacobian) {
       const int pairs = 4;
-      mat2 covariance = jacobian*transpose(jacobian)+mat2(diameter*diameter);
+      // sceneFromStage uses natural image units. Its two output axes may
+      // have different texel scales after density correction and rounding.
+      vec2 scale=vec2(textureSize(wallpaper,0))/sceneSize;
+      mat2 coat=diameter*mat2(scale*sceneFromStage[0].xy,scale*sceneFromStage[1].xy);
+      mat2 covariance = jacobian*transpose(jacobian)+coat*transpose(coat);
       float tr = covariance[0].x+covariance[1].y;
       float root = sqrt(max(determinant(covariance),0.));
-      float major = sqrt(.5*tr+sqrt(max(.25*tr*tr-root*root,0.)));
-      float minor = root/max(major,1e-6);
-      // Let the mipmap cover the shorter axis or the gap between taps.
-      float base = max(1.,max(.5*minor,major/float(2*pairs)));
-      float lod = log2(base);
-      vec3 center = textureLod(wallpaper,transmittedUV,lod).rgb;
-      if(major<=1.) return center;
-      mat2 ellipse = (covariance+mat2(root))/sqrt(tr+2.*root);
-      vec2 scale = .5/vec2(textureSize(wallpaper,0));
-      vec3 ring = vec3(0.);
-      for(int i=0;i<pairs;i++){
-        float angle = 3.14159265359*float(i)/float(pairs);
-        vec2 delta = scale*(ellipse*vec2(cos(angle),sin(angle)));
-        ring += textureLod(wallpaper,transmittedUV+delta,lod).rgb
-              + textureLod(wallpaper,transmittedUV-delta,lod).rgb;
+      float eigen = .5*tr + length(vec2(.5*(covariance[0].x-covariance[1].y),covariance[0].y));
+      float major = sqrt(max(eigen,0.));
+      if(major<=1.) return textureLod(wallpaper,transmittedUV,0.).rgb;
+      float minor = root/major;
+      vec2 invSize = 1./vec2(textureSize(wallpaper,0));
+      // When there is room for two separate minor-axis footprints along the
+      // major axis, use equal-area strips instead of projecting a sparse
+      // circle onto a line. Blend continuously as the axes become equal.
+      float stripWeight = smoothstep(1.,2.,major/max(1.,minor));
+      vec3 radial = vec3(0.), strips = vec3(0.);
+      if(stripWeight<1.) {
+        float lod = log2(max(1.,max(.5*minor,major/float(2*pairs))));
+        vec3 center = textureLod(wallpaper,transmittedUV,lod).rgb;
+        mat2 ellipse = (covariance+mat2(root))/sqrt(tr+2.*root);
+        vec3 ring = vec3(0.);
+        for(int i=0;i<pairs;i++){
+          float angle = 3.14159265359*float(i)/float(pairs);
+          vec2 delta = .5*invSize*(ellipse*vec2(cos(angle),sin(angle)));
+          ring += textureLod(wallpaper,transmittedUV+delta,lod).rgb
+                + textureLod(wallpaper,transmittedUV-delta,lod).rgb;
+        }
+        radial=mix(center,ring/float(2*pairs),.75*smoothstep(1.,2.,major));
       }
-      return mix(center,ring/float(2*pairs),.75*smoothstep(1.,2.,major));
+      if(stripWeight>0.) {
+        // Choose the better-conditioned of two equivalent eigenvectors.
+        // The isotropic case never needs an eigenvector; its sign is
+        // irrelevant because each midpoint has an equally weighted partner.
+        vec2 a = vec2(eigen-covariance[1].y,covariance[0].y);
+        vec2 b = vec2(covariance[0].y,eigen-covariance[0].x);
+        vec2 axis = normalize(dot(a,a)>dot(b,b)?a:b);
+        float stepSize = major/float(2*pairs);
+        float lod = log2(max(1.,max(minor,stepSize)));
+        for(int i=0;i<pairs;i++) {
+          vec2 delta = axis*invSize*(stepSize*(float(i)+.5));
+          strips += textureLod(wallpaper,transmittedUV+delta,lod).rgb
+                  + textureLod(wallpaper,transmittedUV-delta,lod).rgb;
+        }
+        strips /= float(2*pairs);
+      }
+      return mix(radial,strips,stripWeight);
     }
 
     void main() {
@@ -236,6 +294,17 @@
       float aa = max(.5*fwidth(depth),1e-6);
       float cover = smoothstep(-aa,aa,depth);
       vec3 n = normalize(surfaceNormal);
+      if (diagnostic==3) {
+        // Inspection only. Encode length/(1+length) in two bytes. Coverage
+        // is binary to keep partially covered edges out of the measurement.
+        // A zero blue byte denotes no escaping direct ray. The limit
+        // direction used for display at total reflection is not a sample.
+        float m = length(offset);
+        float code = min(65534.,floor(65535.*(m/(1.+m))+.5));
+        result = vec4(floor(code/256.),mod(code,256.),
+                      backReflectance<1.?255.:0.,cover>=1.?255.:0.)/255.;
+        return;
+      }
       if (diagnostic!=0) {
         // Direct views of the same interpolants used by the material.
         vec3 normalRGB = .5+.5*n;
@@ -282,7 +351,7 @@
       // coating. It is already measured after refraction. Independent
       // layers add in variance, separate from image minification.
       float scatterSlope = roughness*density/stretch*sqrt(layers);
-      float footprint = scatterSlope*pathLength*sourceSpan*n.z;
+      float footprint = scatterSlope*pathLength*min(shape.z,shape.w)*n.z;
       vec3 through = scatter(footprint,jacobian);
 
       // One exposure for the whole sheet. A bounded gain around middle

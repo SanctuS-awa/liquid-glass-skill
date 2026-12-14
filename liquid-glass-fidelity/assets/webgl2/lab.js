@@ -9,6 +9,7 @@
   }
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
   const pressed=(el,on)=>el.setAttribute("aria-pressed",String(on));
+  const modalOpen=()=>!!document.querySelector("dialog[open]");
   const stage=$("stage"), back=$("backdrop"), glass=$("glass"), ink=$("ink");
   const paint=back.getContext("2d",{alpha:false}), pen=ink.getContext("2d");
   const paper=document.createElement("canvas");
@@ -24,31 +25,39 @@
   let heldQ=false, disableRefraction=false;
   const bypass=()=>heldQ||disableRefraction;
   let active,contact,pinPoint,sketch=false,original=false,heldB=false;
-  let frame=0,previous=0,dirty=true,needsPaper=true,noticeTimer,uploadID=0;
-  let W=1,H=1;
+  let frame=0,previous=0,dirty=true,needsPaper=true,noticeTimer;
+  let W=1,H=1,loading=null,revision=0,contextRevision=0;
+  let presetRequest=0,readingPreset=false;
   const rnd=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 
   function tell(text) {
     clearTimeout(noticeTimer);
     $("notice").textContent=text;
-    $("notice").hidden=false;
-    noticeTimer=setTimeout(()=>$("notice").hidden=true,2800);
+    noticeTimer=setTimeout(()=>$("notice").textContent="",2800);
   }
-  function request() {
+  function request(changed=true) {
+    if(changed) {revision++;audit.changed()}
     if(!frame && !document.hidden) frame=requestAnimationFrame(draw);
   }
   function initGL() {
     try {
       renderer=createGlassRenderer(glass);
+      contextRevision++;
+      stage.classList.remove("unavailable");
+      audit.enable(true);$("export").disabled=false;
       $("warning").hidden=true; dirty=true; request();
     } catch(e) {fail(e.message)}
   }
   function fail(message) {
+    renderer=null;stage.classList.add("unavailable");
+    audit.enable(false);$("export").disabled=true;
     $("warning").textContent=message;
     $("warning").hidden=false;
+    request();
   }
   glass.addEventListener("webglcontextlost",e=>{
-    e.preventDefault(); renderer=null; fail("图形上下文已中断，正在等待浏览器恢复。");
+    e.preventDefault();finish(null,true);
+    fail("图形上下文已中断，正在等待浏览器恢复。");
   });
   glass.addEventListener("webglcontextrestored",initGL);
 
@@ -102,8 +111,11 @@
     row.append(input,out);$(group).append(row);
     function refresh() {
       row.hidden=id==="rounding" && !!obj.path;
+      const customSize=selected==="custom"&&(id==="width"||id==="height");
+      if(id==="width"||id==="height") input.step=customSize?"any":"1";
       input.value=source[id];
-      out.value=input.valueAsNumber.toFixed(decimals)+unit;
+      out.value=(customSize?String(+input.valueAsNumber.toFixed(2)):input.valueAsNumber.toFixed(decimals))+unit;
+      input.setAttribute("aria-valuetext",out.value);
       track(input);
     }
     channels.set(id,refresh);
@@ -132,7 +144,7 @@
   bind("extra",prefs,"lightAngle","光向",0,360,1,"°");
   function refresh() {
     for(const key of ["width","height"]) {
-      $(key).min= Math.max(1,Math.min(4,Math.floor(obj[key])));
+      $(key).min=Math.max(.125,Math.min(4,Math.floor(obj[key])));
       $(key).max=Math.max(160,Math.ceil(obj[key]));
     }
     channels.forEach(fn=>fn());
@@ -158,7 +170,7 @@
   function setView(view) {
     prefs.view=view;original=false;
     all("[data-view]").forEach(el=>pressed(el,view===el.dataset.view));
-    setHint(); request();
+    setHint(); request(false);
   }
   function chooseFinish(value) {
     prefs.variant=value;
@@ -190,13 +202,21 @@
     chooseFinish("regular");selectShape("box");setView("glass");
   }
   function resize() {
-    W=Math.max(1,stage.clientWidth); H=Math.max(1,stage.clientHeight);
-    const density=Math.min(window.devicePixelRatio||1,2,4096/Math.max(W,H));
+    const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
+    const density=Math.min(window.devicePixelRatio||1,2,4096/Math.max(w,h));
+    const width=Math.max(1,Math.round(w*density)),height=Math.max(1,Math.round(h*density));
+    if(w===W&&h===H&&back.width===width&&back.height===height) return;
+    finish(null,true);
+    W=w;H=h;
     for(const c of [back,glass,ink]) {
-      c.width=Math.round(W*density); c.height=Math.round(H*density);
+      c.width=width; c.height=height;
     }
     pen.setTransform(ink.width/W,0,0,ink.height/H,0,0);
     needsPaper=dirty=true;request();
+  }
+  function watchDensity() {
+    const density=matchMedia("(resolution: "+window.devicePixelRatio+"dppx)");
+    density.addEventListener("change",()=>{watchDensity();resize()},{once:true});
   }
   function background() {
     const w=back.width,h=back.height;
@@ -207,18 +227,37 @@
     const image=wall==="photo"?photo:paper;
     const scale=Math.max(w/image.width,h/image.height)*$("zoom").valueAsNumber/100;
     const dw=image.width*scale,dh=image.height*scale;
-    const mx=(dw-w)*.5,my=(dh-h)*.5;
+    const mx=Math.max(0,dw-w)*.5,my=Math.max(0,dh-h)*.5;
     wallX=clamp(wallX,-mx/w,mx/w);wallY=clamp(wallY,-my/h,my/h);
     paint.fillStyle="#25252b";paint.fillRect(0,0,w,h);
     paint.drawImage(image,wallX*w-mx,wallY*h-my,dw,dh);
     renderer?.setBackdrop(back);dirty=false;
   }
   function zoom(reset=false) {
-    if(reset) {wallX=wallY=0;$("zoom").value=100}
-    $("zoomReset").textContent=$("zoom").value+"%";
+    if(reset) {
+      // Cancel only a pan of the previous crop. Glass presses, pins and
+      // sketches are independent of the wallpaper.
+      if(active?.kind==="wall") finish(null,true);
+      wallX=wallY=0;$("zoom").value=100;
+    }
+    const text=$("zoom").value+"%";
+    $("zoom").setAttribute("aria-valuetext",text);
+    $("zoomReset").textContent=text;
+    $("zoomReset").setAttribute("aria-label","还原壁纸缩放和位置，当前 "+text);
     track($("zoom"));dirty=true;request();
   }
+  // Only one local decode owns the busy state and blob URL. A superseded
+  // image is detached even when the browser has not settled decode() yet.
+  function endLoad(keep=false) {
+    if(!loading) return;
+    const {img,url}=loading;
+    loading=null;
+    $("import").removeAttribute("aria-busy");
+    if(!keep) img.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  }
   function setWall(id) {
+    endLoad();
     wall=id;
     needsPaper=true;
     all("[data-wall]").forEach(el=>pressed(el,id===el.dataset.wall));
@@ -235,61 +274,120 @@
   imported.parentElement.hidden=true;
   for(const {id,label} of Wallpapers.items) Wallpapers.paint(thumbnail(id,label).getContext("2d"),id,0);
   async function loadFile(file) {
-    if(!file) return;
-    const turn=++uploadID,url=URL.createObjectURL(file);
+    if(!file||modalOpen()) return;
+    endLoad();
+    if(!file.size) return tell("图片文件为空，请重新选择。");
     const img=new Image();
+    let url;
     try {
+      url=URL.createObjectURL(file);
+      loading={img,url};$("import").setAttribute("aria-busy","true");
       img.src=url; await img.decode();
+      if(loading?.img!==img||modalOpen()) return;
       if(!img.naturalWidth||!img.naturalHeight) throw Error("empty");
-      if(turn!==uploadID) return;
-      photo=img;
+      // A decoded SVG containing foreignObject can still taint a canvas.
+      // Check read access on a disposable thumbnail before touching either
+      // live canvas. No sampled colors are used in the material.
+      const test=document.createElement("canvas");
+      test.width=imported.width;test.height=imported.height;
+      const candidate=test.getContext("2d");
+      candidate.drawImage(img,0,0,test.width,test.height);
+      candidate.getImageData(0,0,1,1);
       const ctx=imported.getContext("2d");
-      ctx.clearRect(0,0,160,100);ctx.drawImage(img,0,0,160,100);
+      ctx.clearRect(0,0,test.width,test.height);ctx.drawImage(test,0,0);
+      endLoad(true);
+      photo=img;
       imported.parentElement.hidden=false;
       $("walls").scrollLeft=0;
-      setWall("photo");tell("已载入 "+file.name);
-    } catch {tell("无法解码图片，请使用浏览器支持的图片文件")}
-    finally {URL.revokeObjectURL(url)}
+      setWall("photo");tell("已载入本地壁纸");
+    } catch(error) {
+      if(!url||loading?.img===img) tell(error.name==="SecurityError"
+        ?"浏览器不允许读取这张图片，请先将它另存为 PNG。"
+        :"无法载入图片，请选择浏览器支持的完整图片文件。");
+    } finally {
+      if(loading?.img===img) endLoad();
+    }
   }
   function geometry() {
-    const span=Math.min(W,H)/100;
-    const width=obj.width*span,height=obj.height*span;
-    return {x:obj.x*W-width/2,y:obj.y*H-height/2,width,height,
-      restArea:width*height/(obj.expansion*obj.expansion),
-      radius:Math.min(width,height)*obj.rounding/100,rotation:obj.rotation,path:obj.path};
+    return GlassPreset.geometry(obj,W,H);
+  }
+  function sample(now) {
+    const b=geometry();
+    const target=Number(prefs.interactive&&(active?.kind==="glass"||!!pinPoint));
+    if(reduced.matches||!prefs.interactive) Object.assign(press,{value:target,velocity:0});
+    else if(GlassMotion.step(press,target,Math.min(.05,(now-previous)/1000),24,.82)) request(false);
+    previous=now;b.press=clamp(press.value,0,1);
+    if(!active&&!pinPoint&&!b.press) contact=null;
+    if(pinPoint&&active?.kind!=="glass") {
+      // The stored contact is in unrotated shape coordinates. Keep it on
+      // the same material point as the user rotates or resizes the glass.
+      b.contact=GlassPreset.contact(b,pinPoint,obj.x*W,obj.y*H);
+    } else if(contact&&prefs.interactive) {
+      b.contact=contact.sample(now,stage,W,H,reduced.matches);
+      if(b.contact?.progress<1) request(false);
+    }
+    prefs.reducedTransparency=opaque.matches;
+    prefs.increasedContrast=contrast.matches;
+    return b;
+  }
+  function render(b,view=prefs.view,override) {
+    const transform=[back.width/W,0,0,0,back.height/H,0,0,0,1];
+    renderer.draw([b],{...prefs,view,strength:bypass()?0:prefs.strength,...override},[0,0,W,H],transform);
   }
   function draw(now) {
     frame=0;
     if(dirty) background();
-    if(!renderer) return;
-    const b=geometry();
-    const target=Number(prefs.interactive&&(active?.kind==="glass"||!!pinPoint));
-    if(reduced.matches||!prefs.interactive) Object.assign(press,{value:target,velocity:0});
-    else if(GlassMotion.step(press,target,Math.min(.05,(now-previous)/1000),24,.82)) request();
-    previous=now;b.press=clamp(press.value,0,1);
-    if(!active&&!pinPoint&&!b.press) contact=null;
-    if(contact&&prefs.interactive) {
-      b.contact=contact.sample(now,stage,W,H,reduced.matches);
-      if(b.contact?.progress<1) request();
+    if(renderer) render(sample(now));
+  }
+  async function prepareAudit() {
+    // Wait for the same spring used by the live view. All diagnostic passes
+    // then share one geometry and contact sample, without advancing time.
+    const deadline=performance.now()+4000;
+    const version=revision;
+    for(;;) {
+      if(!renderer) throw Error("请先启用 WebGL 2。");
+      if(loading) throw Error("正在载入壁纸，请稍后核对。");
+      if(readingPreset) throw Error("正在读取预设，请稍后核对。");
+      if(active||sketch) throw Error("请先完成手绘或拖动。需要持续按压时，请开启保持按压。");
+      if(version!==revision) throw Error("等待期间画面已更新，请重新记录。");
+      if(document.hidden||performance.now()>deadline) throw Error("画面尚未稳定，请稍后重试。");
+      if(reduced.matches||!prefs.interactive||(!press.velocity&&press.value===Number(!!pinPoint))) break;
+      await new Promise(resolve=>requestAnimationFrame(resolve));
     }
-    if(pinPoint&&active?.kind!=="glass") {
-      b.contact={x:b.x+b.width*pinPoint.x,y:b.y+b.height*pinPoint.y,progress:1};
-    }
-    prefs.reducedTransparency=opaque.matches;
-    prefs.increasedContrast=contrast.matches;
-    const transform=[back.width/W,0,0,0,back.height/H,0,0,0,1];
-    renderer.draw([b],bypass()?{...prefs,strength:0}:prefs,[0,0,W,H],transform);
+    if(dirty) background();
+    const b=sample(performance.now());
+    const state={
+      context:contextRevision,stage:[W,H],buffer:[back.width,back.height],dpr:devicePixelRatio,
+      shape:selected,center:[obj.x,obj.y],size:[obj.width,obj.height],rounding:obj.rounding,
+      rotation:obj.rotation,expansion:obj.expansion,pressure:b.press,contact:b.contact||null,
+      interactive:prefs.interactive,variant:prefs.variant,ior:prefs.ior,strength:prefs.strength,
+      bypass:bypass(),thickness:prefs.thickness,sag:prefs.sag,roughness:prefs.roughness,
+      lightAngle:prefs.lightAngle,reducedTransparency:prefs.reducedTransparency,
+      increasedContrast:prefs.increasedContrast
+    };
+    return {
+      state,shape:b,path:b.path,wallpaper:{source:wall,seed:wall==="photo"?null:seed,
+        crop:[$("zoom").valueAsNumber,wallX,wallY]},
+      valid:()=>revision===version&&!!renderer&&!loading&&!readingPreset,
+      render(view,override,shape=b) {
+        if(view==="wallpaper") return back;
+        render(shape,view==="current"?prefs.view:view,override);
+        return glass;
+      }
+    };
   }
 
   function relative(e) {
     const rect=stage.getBoundingClientRect();
-    return [clamp(e.clientX-rect.left,0,W),clamp(e.clientY-rect.top,0,H)];
+    return [clamp((e.clientX-rect.left)*W/rect.width,0,W),clamp((e.clientY-rect.top)*H/rect.height,0,H)];
+  }
+  function localPoint(b,x,y) {
+    const a=-obj.rotation*Math.PI/180;
+    const rx=x-obj.x*W,ry=y-obj.y*H;
+    return [rx*Math.cos(a)-ry*Math.sin(a)+b.width/2,rx*Math.sin(a)+ry*Math.cos(a)+b.height/2];
   }
   function hit(x,y) {
-    const b=geometry(),a=-obj.rotation*Math.PI/180;
-    const rx=x-obj.x*W,ry=y-obj.y*H;
-    const localX=rx*Math.cos(a)-ry*Math.sin(a)+b.width/2;
-    const localY=rx*Math.sin(a)+ry*Math.cos(a)+b.height/2;
+    const b=geometry(),[localX,localY]=localPoint(b,x,y);
     if(!b.path) {
       const dx=Math.max(0,Math.abs(localX-b.width/2)-b.width/2+b.radius);
       const dy=Math.max(0,Math.abs(localY-b.height/2)-b.height/2+b.radius);
@@ -299,15 +397,17 @@
   }
   function pin(e) {
     const b=geometry();
-    const [x,y]=e?relative(e):[obj.x*W,obj.y*H];
-    pinPoint={x:(x-b.x)/b.width,y:(y-b.y)/b.height};
+    const [x,y]=e?localPoint(b,...relative(e)):[b.width/2,b.height/2];
+    pinPoint={x:clamp(x/b.width,0,1),y:clamp(y/b.height,0,1)};
     refresh();
   }
   function start(e) {
     if(e.button!==0||!e.isPrimary||active||e.target.closest("button,.bar")) return;
     e.preventDefault();
+    stage.focus({preventScroll:true});
     const [x,y]=relative(e);
-    const kind=sketch?"draw":!e.shiftKey&&hit(x,y)?"glass":"wall";
+    const canGrab=prefs.interactive&&renderer&&!heldB&&!original&&!e.shiftKey;
+    const kind=sketch?"draw":canGrab&&hit(x,y)?"glass":"wall";
     stage.setPointerCapture(e.pointerId);
     active={kind,id:e.pointerId,x,y,ox:obj.x,oy:obj.y,wx:wallX,wy:wallY,points:[[x,y]]};
     if(kind==="glass") contact=new GlassContact(e);
@@ -342,7 +442,8 @@
     const a=active;active=null;
     if(stage.hasPointerCapture(a.id)) stage.releasePointerCapture(a.id);
     if(cancelled) {
-      obj.x=a.ox;obj.y=a.oy;wallX=a.wx;wallY=a.wy;dirty=true;
+      if(a.kind==="glass") {obj.x=a.ox;obj.y=a.oy}
+      if(a.kind==="wall") {wallX=a.wx;wallY=a.wy;dirty=true}
       pen.clearRect(0,0,W,H);
     } else if(a.kind==="draw") {
       pen.clearRect(0,0,W,H);
@@ -363,6 +464,11 @@
   }
   stage.onpointerdown=start;
   stage.onpointermove=move;
+  // A fast pan can suppress the next toolbar tap as a stop-scroll gesture.
+  // Only the captured stage gesture owns touch movement.
+  stage.addEventListener("touchmove",e=>{
+    if(active&&e.cancelable) e.preventDefault();
+  },{passive:false});
   stage.onpointerup=e=>finish(e);
   stage.onpointercancel=stage.onlostpointercapture=e=>finish(e,true);
   stage.onwheel=e=>{
@@ -379,9 +485,22 @@
     disableRefraction=!disableRefraction; original=false;
     setHint();request();
   };
-  $("full").onclick=()=>{pressed($("full"),stage.classList.toggle("max"));resize()};
+  let returnFocus;
+  $("full").onclick=()=>{
+    const full=stage.classList.toggle("max");
+    pressed($("full"),full);
+    if(full) returnFocus=document.activeElement;
+    for(const el of all("header,aside,#wallRow,footer")) el.inert=full;
+    if(full) stage.focus({preventScroll:true});
+    else (returnFocus&&returnFocus!==document.body?returnFocus:$("full")).focus({preventScroll:true});
+    resize();
+  };
   $("eye").onclick=()=>{original=!original;setHint()};
-  $("draw").onclick=()=>{if(sketch) stopSketch();else {sketch=true;original=false;setHint();stage.scrollIntoView({block:"nearest"})}};
+  $("draw").onclick=()=>{
+    if(sketch) {finish(null,true);stopSketch();return}
+    sketch=true;original=false;setHint();
+    stage.focus({preventScroll:true});stage.scrollIntoView({block:"nearest"});
+  };
   $("path").onclick=()=>{
     $("pathData").value=obj.path||ring;$("error").textContent="";$("editor").showModal();
   };
@@ -407,51 +526,119 @@
   };
   $("interactive").oninput=e=>{finish(null,true);prefs.interactive=e.target.checked;pinPoint=contact=null;refresh()};
   $("reset").onclick=reset;
+  function presetStatus(text,error=false) {
+    const message=$("presetStatus");
+    message.classList.toggle("error",error);message.textContent=text;
+  }
+  $("savePreset").onclick=()=>{
+    if(active||sketch||heldB||heldQ) return presetStatus("请先完成操作或松开预览键。",true);
+    try {
+      const {variant,ior,strength,thickness,sag,roughness,lightAngle}=prefs;
+      const {path,x,y,width,height,rounding,rotation,expansion}=obj;
+      const text=GlassPreset.stringify({
+        shape:{id:selected,path,x,y,width,height,rounding,rotation,expansion},
+        material:{variant,ior,strength,thickness,sag,roughness,lightAngle},
+        interaction:{enabled:prefs.interactive,pin:pinPoint||null},refraction:!disableRefraction
+      });
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));
+      a.download="Glass-preset.json";a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+      presetStatus("已生成预设。分享前请确认可以公开轮廓。");
+    } catch(error) {presetStatus(error.message,true)}
+  };
+  $("loadPreset").onclick=()=>$("presetFile").click();
+  $("presetFile").onchange=async e=>{
+    const file=e.target.files[0];e.target.value="";
+    if(!file) return;
+    const ticket=++presetRequest,before=revision;
+    readingPreset=$("savePreset").disabled=true;
+    presetStatus("正在验证预设…");
+    try {
+      const {data}=await GlassPreset.read(file);
+      if(ticket!==presetRequest) return;
+      if(active||sketch||before!==revision) throw Error("画面正在调整，请完成后重新导入。");
+      const {id,...shape}=data.shape;
+      if(id!=="custom"&&presets.find(p=>p[0]===id)?.[2]!==shape.path)
+        throw Error("预设中的内置轮廓与当前版本不一致。");
+      // Commit only after the entire file has passed validation. Keep both
+      // the current wallpaper transform and the user's audit reference.
+      selected=id;
+      Object.assign(obj,shape);
+      Object.assign(prefs,data.material,{interactive:data.interaction.enabled});
+      pinPoint=data.interaction.pin;contact=null;
+      heldQ=heldB=original=false;disableRefraction=!data.refraction;
+      Object.assign(press,{value:pinPoint?1:0,velocity:0});
+      $("sag").max=prefs.thickness;
+      setView("glass");refresh();
+      presetStatus("已导入玻璃预设，当前壁纸和取景保持不变。");
+    } catch(error) {
+      if(ticket===presetRequest) presetStatus("导入失败。"+error.message,true);
+    } finally {
+      if(ticket===presetRequest) readingPreset=$("savePreset").disabled=false;
+    }
+  };
   all("[data-view]").forEach(el=>el.onclick=()=>setView(el.dataset.view));
   all("[data-variant]").forEach(el=>el.onclick=()=>chooseFinish(el.dataset.variant));
   $("import").onclick=()=>$("file").click();
   $("file").onchange=e=>{loadFile(e.target.files[0]);e.target.value=""};
-  document.addEventListener("dragover",e=>{e.preventDefault();stage.classList.add("drop")});
+  document.addEventListener("dragover",e=>{
+    if(!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    const blocked=modalOpen();
+    if(blocked) e.dataTransfer.dropEffect="none";
+    stage.classList.toggle("drop",!blocked);
+  });
   document.addEventListener("dragleave",e=>{if(!e.relatedTarget) stage.classList.remove("drop")});
   document.addEventListener("drop",e=>{
-    e.preventDefault();stage.classList.remove("drop");loadFile(e.dataTransfer.files[0]);
+    stage.classList.remove("drop");
+    if(!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();loadFile(e.dataTransfer.files[0]);
   });
   document.addEventListener("paste",e=>{
-    if($("editor").open)return;
+    if(modalOpen()||!e.clipboardData)return;
     const file=[...e.clipboardData.files].find(file=>file.type.startsWith("image/"));
     if(file){e.preventDefault();loadFile(file)}
   });
   $("export").onclick=()=>{
     if(!renderer) return;
+    if(loading) return tell("正在载入壁纸，请稍后导出。");
+    if(sketch) return tell("请先完成手绘或按 Esc 取消。");
     if(frame) cancelAnimationFrame(frame);
     draw(performance.now());
+    const view=original||heldB?"wallpaper":prefs.view;
     const out=document.createElement("canvas");
     out.width=back.width;out.height=back.height;
     const ctx=out.getContext("2d");
-    if(prefs.view==="glass"||original) ctx.drawImage(back,0,0);
+    if(view==="glass"||view==="wallpaper") ctx.drawImage(back,0,0);
     else {ctx.fillStyle="#24242a";ctx.fillRect(0,0,out.width,out.height)}
-    if(!original) ctx.drawImage(glass,0,0);
+    if(view!=="wallpaper") ctx.drawImage(glass,0,0);
     out.toBlob(blob=>{
       if(!blob) return tell("图片导出失败");
       const a=document.createElement("a");
-      a.href=URL.createObjectURL(blob);a.download="Glass-"+prefs.view+".png";a.click();
+      a.href=URL.createObjectURL(blob);a.download="Glass-"+view+".png";a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),5000);
     });
   };
   document.addEventListener("keydown",e=>{
-    if($("editor").open||e.ctrlKey||e.altKey||e.metaKey) return;
+    if(modalOpen()||e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey) return;
     if(e.key==="Escape"){
       finish(null,true);
       if(sketch) stopSketch();
       else if(stage.classList.contains("max")) $("full").click();
     }
-    if(e.key.startsWith("Arrow")&&!e.target.matches("input")) {
+    if(e.key.startsWith("Arrow")&&e.target===stage&&!sketch&&!active) {
       e.preventDefault();
       const step=e.shiftKey?18:4;
-      obj.x=clamp(obj.x+((e.key==="ArrowRight")-(e.key==="ArrowLeft"))*step/W,0,1);
-      obj.y=clamp(obj.y+((e.key==="ArrowDown")-(e.key==="ArrowUp"))*step/H,0,1);request();
+      const dx=((e.key==="ArrowRight")-(e.key==="ArrowLeft"))*step/W;
+      const dy=((e.key==="ArrowDown")-(e.key==="ArrowUp"))*step/H;
+      if(heldB||original||!renderer) {
+        wallX+=dx;wallY+=dy;dirty=true;request();
+      } else if(prefs.interactive) {
+        obj.x=clamp(obj.x+dx,0,1);obj.y=clamp(obj.y+dy,0,1);request();
+      }
     }
-    if(e.repeat)return;
+    if(e.repeat||e.target.isContentEditable||e.target.matches?.("textarea,select,input:not([type=range],[type=checkbox])"))return;
     if(e.key.toLowerCase()==="q"){heldQ=true;setHint();request()}
     if(e.key.toLowerCase()==="b"){heldB=true;setHint()}
     if(e.key.toLowerCase()==="f")$("full").click();
@@ -459,23 +646,22 @@
     if(e.key.toLowerCase()==="r")reset();
   });
   document.addEventListener("keyup",e=>{
-    if(e.key.toLowerCase()==="q"){heldQ=false;setHint();request()}
-    if(e.key.toLowerCase()==="b"){heldB=false;setHint()}
+    if(heldQ&&e.key.toLowerCase()==="q"){heldQ=false;setHint();request()}
+    if(heldB&&e.key.toLowerCase()==="b"){heldB=false;setHint()}
   });
-  window.addEventListener("blur",()=>{heldQ=heldB=false;finish(null,true);setHint();request()});
-  document.onvisibilitychange=()=>{if(document.hidden) finish(null,true);else request()};
+  function releaseInput() {
+    const wasHeld=heldQ;
+    stage.classList.remove("drop");
+    heldQ=heldB=false;finish(null,true);setHint();
+    if(wasHeld) request();
+  }
+  window.addEventListener("blur",releaseInput);
+  window.addEventListener("pagehide",()=>{releaseInput();endLoad()});
+  document.onvisibilitychange=()=>{if(document.hidden) releaseInput();else request(false)};
   for(const media of [reduced,opaque,contrast]) media.onchange=request;
-  GlassVerification.connect((view)=>{
-    if(!renderer) throw Error("请先启用 WebGL 2");
-    if(frame) cancelAnimationFrame(frame);
-    const previousView=prefs.view;
-    try {
-      if(view==="normals"||view==="rays") prefs.view=view;
-      draw(performance.now());
-      return view==="wallpaper"?back:glass;
-    } finally {prefs.view=previousView;request()}
-  });
+  const audit=GlassVerification.connect(prepareAudit);
+  window.GlassField?.connect(prepareAudit,tell);
   new ResizeObserver(resize).observe(stage);
   window.addEventListener("resize",resize);
-  initGL();resize();setWall(wall);reset();
+  watchDensity();initGL();resize();setWall(wall);reset();
 })();

@@ -19,12 +19,14 @@
   const store = window.GlassPreferences;
   let prefs = store.initial;
   let selected = Math.max(0, radios.findIndex(radio => radio.checked));
-  let target = selected, gesture = null, pointer, suppressClick = false;
+  let target = selected, gesture = null, pointer, suppressedPointer;
   let renderer, layout, pending = 0, previousTime = 0, dirty = true;
+  let restoreSelection = false;
   const travel = {position: selected, velocity: 0};
   const lift = {position: 0, velocity: 0};
   const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
-  const canAnimate = () => renderer && prefs.interactive && !opaque.matches && !forced.matches;
+  const canAnimate = () => renderer && prefs.interactive && !motion.matches && !opaque.matches && !forced.matches;
+  const enabled = i => radios[i] && !radios[i].matches(":disabled");
 
   function updatePalette() {
     const palette = colors[radios[selected].value];
@@ -71,6 +73,7 @@
     layout = {centers: rects.map(r => r.left + r.width / 2 - stage.left - x),
       width: rects[0].width, height: rects[0].height, centerY: row.top - stage.top - y + row.height / 2,
       firstClientX: rects[0].left + rects[0].width / 2, step: rects[1].left - rects[0].left};
+    if (gesture && layout.step) gesture.offset = pointIndex(gesture.clientX) - target;
     const ctx = art.getContext("2d", {alpha: false});
     if (!ctx) return;
     const aw = Math.max(1, Math.round(stage.width * dpr)), ah = Math.max(1, Math.round(stage.height * dpr));
@@ -122,30 +125,37 @@
   function queue() {
     if (!pending && !document.hidden) pending = requestAnimationFrame(draw);
   }
-  function clearMotion() {
+  function clearMotion(preview) {
     travel.position = target;
     travel.velocity = lift.position = lift.velocity = 0;
     pointer = null;
     group.removeAttribute("data-glass");
+    radios.forEach((radio, i) => radio.toggleAttribute("data-preview", i === preview && enabled(i)));
   }
   function draw(now) {
     pending = 0;
     const dt = previousTime ? Math.min(.06, (now - previousTime) / 1000) : 1 / 60;
     previousTime = 0;
+    // The browser may restore checked state after pageshow, without a change event.
+    if (restoreSelection) {
+      restoreSelection = false;
+      const current = radios.findIndex(radio => radio.checked);
+      if (current >= 0 && current !== selected) {
+        selected = target = current;
+        clearMotion();
+        updatePalette();
+      }
+    }
     if (dirty) {
       dirty = false;
       prepareScene();
     }
-    if (!canAnimate() || !layout) { clearMotion(); return; }
-    let moving = false, opening = false;
-    if (motion.matches) {
-      travel.position = target;
-      lift.position = gesture ? 1 : 0;
-      travel.velocity = lift.velocity = 0;
-    } else {
-      moving = advance(travel, target, gesture ? 36 : 19, dt);
-      opening = advance(lift, gesture || moving ? 1 : 0, 24, dt);
+    if (!canAnimate() || !layout) {
+      clearMotion(gesture ? Math.round(target) : undefined);
+      return;
     }
+    const moving = advance(travel, target, gesture ? 36 : 19, dt);
+    const opening = advance(lift, gesture || moving ? 1 : 0, 24, dt);
     let contact;
     if (lift.position > 0 || moving) {
       const t = clamp(travel.position, 0, radios.length - 1);
@@ -154,15 +164,21 @@
       const pressure = clamp(lift.position, 0, 1);
       const width = layout.width * (1 + .07 * pressure);
       const height = layout.height * (1 + .15 * pressure);
-      if (!group.hasAttribute("data-glass")) group.setAttribute("data-glass", "");
-      contact = pointer?.sample(now, overlay, source.width, source.height, motion.matches);
+      if (!group.hasAttribute("data-glass")) {
+        group.querySelector("[data-preview]")?.removeAttribute("data-preview");
+        group.setAttribute("data-glass", "");
+      }
+      contact = pointer?.sample(now, overlay, source.width, source.height);
       renderer.draw([{x: cx - width / 2, y: layout.centerY - height / 2,
         width, height, restArea: layout.width*layout.height, radius: height / 2, press: pressure, contact}], {...prefs, increasedContrast: contrast.matches});
     } else clearMotion();
     if (moving || opening || contact?.progress < 1) { previousTime = now; queue(); }
   }
   function pointIndex(clientX) {
-    return clamp((clientX - layout.firstClientX) / layout.step, 0, radios.length - 1);
+    return (clientX - layout.firstClientX) / layout.step;
+  }
+  function dragIndex(clientX) {
+    return clamp(pointIndex(clientX) - gesture.offset, 0, radios.length - 1);
   }
   function setSelection(index) {
     if (selected === index) return;
@@ -178,55 +194,91 @@
     updatePalette();
     queue();
   });
-  group.addEventListener("keydown", () => { if (!gesture) pointer = null; });
+  window.addEventListener("keydown", event => {
+    if (event.key === "Tab" || group.contains(event.target)) {
+      group.removeAttribute("data-pointer");
+      finish(null, false);
+      pointer = null;
+    }
+  });
   group.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0 || !layout || gesture) return;
-    const index = pointIndex(event.clientX);
+    if (!event.isPrimary || event.button !== 0 || !layout?.step || gesture) return;
+    const start = pointIndex(event.clientX);
+    const index = clamp(Math.round(start), 0, radios.length - 1);
+    if (!enabled(index)) return;
+    // Leave keyboard focus on the last committed radio until a valid release.
+    if (group.contains(document.activeElement)) event.preventDefault();
+    group.setAttribute("data-pointer", "");
     pointer = new GlassContact(event);
-    gesture = {id: event.pointerId, x: event.clientX, start: index, dragged: false};
-    suppressClick = false;
+    // A press near the edge should not jump by half a segment as dragging starts.
+    target = Math.abs(start - travel.position) <= .5 ? travel.position : index;
+    gesture = {id: event.pointerId, x: event.clientX, y: event.clientY, clientX: event.clientX,
+      start: index, offset: start - target, dragged: false};
+    suppressedPointer = undefined;
     group.setPointerCapture(event.pointerId);
-    target = Math.round(index);
     queue();
   });
   group.addEventListener("pointermove", event => {
-    if (gesture?.id !== event.pointerId || !layout) return;
+    if (gesture?.id !== event.pointerId || !layout?.step) return;
     pointer?.move(event);
-    if (Math.abs(event.clientX - gesture.x) > 3) gesture.dragged = true;
-    if (gesture.dragged) target = pointIndex(event.clientX);
+    gesture.clientX = event.clientX;
+    const dx = Math.abs(event.clientX - gesture.x);
+    if (dx >= 4 && (event.pointerType !== "touch" || dx > Math.abs(event.clientY - gesture.y))) gesture.dragged = true;
+    if (gesture.dragged) target = dragIndex(event.clientX);
     queue();
   });
   function finish(event, commit) {
     if (!gesture || (event && gesture.id !== event.pointerId)) return;
     const id = gesture.id;
-    const index = commit ? Math.round(gesture.dragged ? pointIndex(event.clientX) : gesture.start) : selected;
+    const index = commit && gesture.dragged ? Math.round(dragIndex(event.clientX)) : gesture.start;
     gesture = null;
+    // Even an aborted gesture can produce a native label click after capture ends.
+    suppressedPointer = id;
     if (group.hasPointerCapture(id)) group.releasePointerCapture(id);
-    suppressClick = Boolean(commit);
-    if (commit) {
+    target = selected;
+    if (commit && enabled(index)) {
       setSelection(index);
       radios[index].focus({preventScroll: true});
+    } else {
+      group.removeAttribute("data-pointer");
+      clearMotion();
     }
-    target = selected;
     queue();
   }
   group.addEventListener("pointerup", event => finish(event, true));
   for (const name of ["pointercancel", "lostpointercapture"])
     group.addEventListener(name, event => finish(event, false));
   group.addEventListener("click", event => {
-    if (event.detail && suppressClick) { event.preventDefault(); suppressClick = false; }
+    if (event.detail && suppressedPointer !== undefined &&
+        (event.pointerId === undefined || event.pointerId === suppressedPointer)) {
+      event.preventDefault();
+      suppressedPointer = undefined;
+    }
   }, true);
+  new MutationObserver(() => {
+    if (gesture && (!enabled(gesture.start) || !enabled(Math.round(target)))) finish(null, false);
+    dirty = true;
+    queue();
+  }).observe(group, {subtree: true, attributes: true, attributeFilter: ["disabled"]});
   window.addEventListener("blur", () => finish(null, false));
+  function suspend() {
+    finish(null, false);
+    cancelAnimationFrame(pending);
+    previousTime = pending = 0;
+    clearMotion();
+  }
+  function resume() {
+    restoreSelection = dirty = true;
+    queue();
+  }
+  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pageshow", resume);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      finish(null, false);
-      cancelAnimationFrame(pending);
-      previousTime = pending = 0;
-      clearMotion();
-    } else queue();
+    if (document.hidden) suspend();
+    else resume();
   });
   function boot() {
-    try { renderer = window.createGlassRenderer(overlay); }
+    try { renderer = window.createGlassRenderer(overlay, {dynamicCapsules: true, outlineCacheSize: 8}); }
     catch { renderer = null; }
     dirty = true;
     queue();
